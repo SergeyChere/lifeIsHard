@@ -7,6 +7,27 @@ const STRIDE = 8;      // per-site slot width in neighbor tallies (index = color
 const MUTATION = 0.2;  // chance per gene that a daughter differs from its parent by one step
 const BELLY_MAX = 6, LIFE_MAX = 200;
 const UPKEEP = 3;      // a belly costs one extra food per turn for every 3 units it can hold, even when full
+// Color evolution: every cell carries a hue (0-359 degrees). Daughters inherit it and, half the time,
+// shift it by 3 degrees. Cells whose hues differ by less than KIN degrees count as one culture.
+const KIN = 30, HUE_STEP = 3;
+const BASE_HUE = [0, 0, 215, 45, 160, 280]; // red, blue, yellow, green; white has no hue, so it starts as violet
+const hueDist = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
+// The majority rule on hues. hues = the hues of the occupied neighbours. Returns -2 for overcrowding,
+// -1 to keep the cell's own culture, or the index of the neighbour whose culture it adopts.
+function hueOutcome(h, hues, n) {
+  if (n >= 4) return -2;
+  let own = 1;
+  for (let k = 0; k < n; k++) if (hueDist(hues[k], h) < KIN) own++;
+  let best = -1, bestCount = 0, tie = false;
+  for (let k = 0; k < n; k++) {
+    if (hueDist(hues[k], h) < KIN) continue;
+    let count = 0;
+    for (let m = 0; m < n; m++) if (hueDist(hues[m], hues[k]) < KIN) count++;
+    if (count > bestCount) { bestCount = count; best = k; tie = false; }
+    else if (count === bestCount && hueDist(hues[k], hues[best]) >= KIN) tie = true;
+  }
+  return best < 0 || bestCount <= own || tie ? -1 : best;
+}
 
 const neighbors = [], axes = [];
 for (let i = 0; i < AREA; i++) {
@@ -48,12 +69,12 @@ function mulberry(seed) {
     return ((t ^ t >>> 14) >>> 0) / 4294967296;
   };
 }
-const SITE_ARRAYS = ['board','clocks','food','cap','ready','depleted','visits','fallow','belly','age','gMat','gBelly','ate'];
+const SITE_ARRAYS = ['board','clocks','food','cap','ready','depleted','visits','fallow','belly','age','gMat','gBelly','ate','hue'];
 
 class Colony {
   constructor() {
     this.race = this.resources = this.migration = this.forgiveness = true;
-    this.bellyOn = this.aging = this.selection = false;
+    this.bellyOn = this.aging = this.selection = this.hueOn = false;
     this.traits = {};
     for (let c = 1; c <= CULTURES; c++) this.traits[c] = {min:3, max:6, raid:true, belly:2, life:60};
     this.cap = new Uint8Array(AREA).fill(CAPACITY); this.landSeed = null;
@@ -66,7 +87,7 @@ class Colony {
     this.ready = new Uint32Array(AREA); this.depleted = new Uint8Array(AREA);
     this.visits = new Uint32Array(AREA); this.fallow = new Uint16Array(AREA);
     this.belly = new Uint8Array(AREA); this.age = new Uint16Array(AREA);
-    this.gMat = new Uint8Array(AREA); this.gBelly = new Uint8Array(AREA); this.ate = new Uint8Array(AREA);
+    this.gMat = new Uint8Array(AREA); this.gBelly = new Uint8Array(AREA); this.ate = new Uint8Array(AREA); this.hue = new Uint16Array(AREA);
     this.season = this.turn = 0; this.layout = null;
     this.seed = Math.floor(Math.random()*4294967296);
     this.resetStats();
@@ -142,19 +163,31 @@ class Colony {
     if (c) {
       const m=this.mature(c);
       this.clocks[i]=this.gMat[i]=m; this.gBelly[i]=this.traits[c].belly; this.belly[i]=this.gBelly[i];
-      this.age[i]=0; this.ate[i]=0;
-    } else this.clocks[i]=this.belly[i]=this.age[i]=this.gMat[i]=this.gBelly[i]=this.ate[i]=0;
+      this.age[i]=0; this.ate[i]=0; this.hue[i]=BASE_HUE[c];
+    } else this.clocks[i]=this.belly[i]=this.age[i]=this.gMat[i]=this.gBelly[i]=this.ate[i]=this.hue[i]=0;
     return true;
   }
   // Can a cell of culture c with this belly settle site i? Dead soil only with a belly reserve.
-  eligible(i,c,board,belly) {
+  eligible(i,c,board,belly,from) {
     if (this.resources && !this.food[i] && !(this.bellyOn && belly > 0)) return false;
     const o = board[i];
     if (!o) return true;
     if (!this.race) return false;
-    return o === c ? !this.resources : this.traits[c].raid; // allies protected with food on; raiding is per culture
+    const ally = this.hueOn ? hueDist(this.nhue[i], this.nhue[from]) < KIN : o === c;
+    return ally ? !this.resources : this.traits[c].raid; // allies protected with food on; raiding is per culture
   }
-  keeps(a,c,cnt,touchB,board) {
+  // Would a cell of culture c (from site `from`) placed at a keep its culture there?
+  keeps(a,c,cnt,touchB,board,from) {
+    if (this.hueOn) {
+      const h = this.nhue[from], hues = this.hues || (this.hues = new Uint16Array(8));
+      let n = 0;
+      for (const j of neighbors[a]) {
+        if (j === from) continue; // the parent leaves
+        if (j === touchB) hues[n++] = h; // the sibling
+        else if (board[j]) hues[n++] = this.nhue[j];
+      }
+      return hueOutcome(h, hues, n) === -1;
+    }
     const t = this.tally || (this.tally = new Uint8Array(STRIDE));
     for (let k=1;k<=CULTURES;k++) t[k]=cnt[a*STRIDE+k];
     t[c]--; // the parent leaves
@@ -162,7 +195,7 @@ class Colony {
     return outcome(c,t,0)===c;
   }
   division(i,c,board,cnt,belly) {
-    const safe=(a,b,touch)=>this.eligible(a,c,board,belly) && this.keeps(a,c,cnt,touch?b:-1,board);
+    const safe=(a,b,touch)=>this.eligible(a,c,board,belly,i) && this.keeps(a,c,cnt,touch?b:-1,board,i);
     const options=axes[i].filter(([a,b])=>safe(a,b,false)&&safe(b,a,false));
     if(!options.length) {
       const group=neighbors[i];
@@ -176,7 +209,7 @@ class Colony {
   destination(i,c,board,cnt,belly) {
     let score=-1, options=[];
     for(const j of neighbors[i]) {
-      if(!this.eligible(j,c,board,belly) || !this.keeps(j,c,cnt,-1,board)) continue;
+      if(!this.eligible(j,c,board,belly,i) || !this.keeps(j,c,cnt,-1,board,i)) continue;
       const s=this.food[j]+(!board[j]?CAPACITY+1:0);
       if(s>score){score=s;options=[];}
       if(s===score) options.push(j);
@@ -188,7 +221,8 @@ class Colony {
     if(this.resources) this.season++;
     const old=counts(this.board);
     const next=new Uint8Array(AREA), clocks=new Uint8Array(AREA), belly=new Uint8Array(AREA), age=new Uint16Array(AREA);
-    const gMat=new Uint8Array(AREA), gBelly=new Uint8Array(AREA), ate=new Uint8Array(AREA), starved=new Uint8Array(AREA);
+    const gMat=new Uint8Array(AREA), gBelly=new Uint8Array(AREA), ate=new Uint8Array(AREA), starved=new Uint8Array(AREA), hue=new Uint16Array(AREA);
+    const around=new Uint16Array(8), aroundAt=new Int32Array(8);
     for(let i=0;i<AREA;i++){
       if(!this.board[i]){
         if(this.resources){
@@ -198,10 +232,19 @@ class Colony {
         continue;
       }
       this.fallow[i]=0;
-      let c=outcome(this.board[i],old,i*STRIDE);
+      let c, h=this.hue[i];
+      if(this.hueOn){
+        let n=0;
+        for(const j of neighbors[i]) if(this.board[j]){ around[n]=this.hue[j]; aroundAt[n++]=j; }
+        const r=hueOutcome(h,around,n);
+        if(r===-2) c=0; else if(r===-1) c=this.board[i]; else { c=this.board[aroundAt[r]]; h=around[r]; } // adopt the neighbour's culture
+      } else {
+        c=outcome(this.board[i],old,i*STRIDE);
+        if(c && c!==this.board[i]) h=BASE_HUE[c];
+      }
       if(c && this.aging && this.age[i]+1>=this.lifespan(c,this.gMat[i])){ c=0; this.stats.aged++; }
       if(c){
-        next[i]=c; clocks[i]=Math.max(0,this.clocks[i]-1);
+        next[i]=c; hue[i]=h; clocks[i]=Math.max(0,this.clocks[i]-1);
         age[i]=Math.min(65535,this.age[i]+1); gMat[i]=this.gMat[i]; gBelly[i]=this.gBelly[i]; belly[i]=this.belly[i]; ate[i]=this.ate[i];
         if(this.resources){
           const cap=this.selection?gBelly[i]:this.traits[c].belly;
@@ -220,7 +263,7 @@ class Colony {
         }
       } else if(this.resources) this.leave(i);
     }
-    this.ate=ate;
+    this.ate=ate; this.nhue=hue;
     const cnt=counts(next);
     const actions=[], hungry=[], claims=new Uint8Array(AREA), taken=new Uint8Array(AREA);
     for(let i=0;i<AREA;i++){
@@ -242,25 +285,27 @@ class Colony {
       if(taken[i] || targets.some(j=>taken[j] || (!this.race && claims[j]>1))) continue;
       const c=next[i], move=targets.length===1;
       for(const j of targets){
-        if(next[j]===c)this.stats.own++;
+        if(next[j] && (this.hueOn ? hueDist(hue[j],hue[i])<KIN : next[j]===c))this.stats.own++;
         else if(next[j])this.stats.enemy++;
         else if(this.resources && this.depleted[j] && this.food[j])this.visits[j]++;
         next[j]=c; taken[j]=1; ate[j]=0; starved[j]=0;
-        if(move){ clocks[j]=clocks[i]; age[j]=age[i]; gMat[j]=gMat[i]; gBelly[j]=gBelly[i]; belly[j]=belly[i]; }
+        if(move){ clocks[j]=clocks[i]; age[j]=age[i]; gMat[j]=gMat[i]; gBelly[j]=gBelly[i]; belly[j]=belly[i]; hue[j]=hue[i]; }
         else {
           if(this.selection){ gMat[j]=this.mutate(gMat[i],1,10); gBelly[j]=this.mutate(gBelly[i],0,BELLY_MAX); clocks[j]=gMat[j]; }
           else { clocks[j]=gMat[j]=this.mature(c); gBelly[j]=this.traits[c].belly; }
           age[j]=0; belly[j]=Math.min(belly[i],this.selection?gBelly[j]:this.traits[c].belly);
+          hue[j]=hue[i];
+          if(this.hueOn && this.roll(2)===0) hue[j]=(hue[i]+(this.roll(2)?HUE_STEP:360-HUE_STEP))%360; // colour drifts with each generation
         }
       }
       if(move)this.stats.moved++;
       if(this.resources)this.leave(i);
-      next[i]=clocks[i]=belly[i]=age[i]=gMat[i]=gBelly[i]=ate[i]=0;
+      next[i]=clocks[i]=belly[i]=age[i]=gMat[i]=gBelly[i]=ate[i]=hue[i]=0;
     }
     // A hungry cell that stayed dies: always without bellies, otherwise only if it found nothing to eat.
     for(const i of hungry) if(next[i] && (!this.bellyOn || starved[i])){
-      this.leave(i); next[i]=clocks[i]=belly[i]=age[i]=gMat[i]=gBelly[i]=0;
+      this.leave(i); next[i]=clocks[i]=belly[i]=age[i]=gMat[i]=gBelly[i]=hue[i]=0;
     }
-    this.board=next;this.clocks=clocks;this.belly=belly;this.age=age;this.gMat=gMat;this.gBelly=gBelly;this.turn++;
+    this.board=next;this.clocks=clocks;this.belly=belly;this.age=age;this.gMat=gMat;this.gBelly=gBelly;this.hue=hue;this.nhue=null;this.turn++;
   }
 }

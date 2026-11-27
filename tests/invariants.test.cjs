@@ -8,7 +8,7 @@ const vm = require('node:vm');
 
 for (const script of ['engine', 'timeline']) vm.runInThisContext(readFileSync(join(__dirname, '..', script + '.js'), 'utf8'));
 
-const RULES = ['race', 'resources', 'migration', 'forgiveness', 'bellyOn', 'aging', 'selection'];
+const RULES = ['race', 'resources', 'migration', 'forgiveness', 'bellyOn', 'aging', 'selection', 'hueOn'];
 
 function randomGame(seed) {
   const random = mulberry(seed), sim = new Colony();
@@ -21,6 +21,7 @@ function randomGame(seed) {
   if (random() < 0.5) sim.setLand(Math.floor(random() * 1e9));
   const cultures = [1, 2, 3, 4, 5].filter(() => random() < 0.7);
   sim.randomize(Math.floor(random() * 1e9), cultures.length ? cultures : [1, 2]);
+  sim.everHue = sim.hueOn;
   return {sim, random};
 }
 
@@ -32,11 +33,13 @@ function checkLaws(sim, where) {
     if (sim.cap[i] > CAPACITY) problems.push(`site ${i}: capacity ${sim.cap[i]} over ${CAPACITY}`);
     if (sim.food[i] > sim.cap[i]) problems.push(`site ${i}: food ${sim.food[i]} over capacity ${sim.cap[i]}`);
     if (!c) {
-      if (sim.clocks[i] || sim.belly[i] || sim.age[i] || sim.gMat[i] || sim.gBelly[i] || sim.ate[i])
+      if (sim.clocks[i] || sim.belly[i] || sim.age[i] || sim.gMat[i] || sim.gBelly[i] || sim.ate[i] || sim.hue[i])
         problems.push(`empty site ${i} still carries a cell's data`);
       continue;
     }
     if (sim.gMat[i] < 1 || sim.gMat[i] > 10) problems.push(`site ${i}: maturity gene ${sim.gMat[i]}`);
+    if (sim.hue[i] >= 360) problems.push(`site ${i}: shade ${sim.hue[i]}`);
+    if (!sim.hueOn && sim.hue[i] !== BASE_HUE[c] && !sim.everHue) problems.push(`site ${i}: shade ${sim.hue[i]} drifted with Color evolution off`);
     if (sim.gBelly[i] > BELLY_MAX) problems.push(`site ${i}: belly gene ${sim.gBelly[i]}`);
     if (sim.clocks[i] > 10) problems.push(`site ${i}: clock ${sim.clocks[i]}`);
     if (sim.bellyOn && sim.resources && sim.belly[i] > sim.bellyCap(i)) problems.push(`site ${i}: belly ${sim.belly[i]} over its size`);
@@ -56,6 +59,7 @@ test('the laws hold after every turn of 24 random games', () => {
         for (let k = 0; k < 20; k++) sim.paint(Math.floor(random() * AREA), Math.floor(random() * (CULTURES + 1)));
       }
       if (random() < 0.03) { const rule = RULES[Math.floor(random() * RULES.length)]; sim[rule] = !sim[rule]; } // a rule switched mid-run
+      if (sim.hueOn) sim.everHue = true;
     }
   }
 });

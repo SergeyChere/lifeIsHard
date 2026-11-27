@@ -24,8 +24,8 @@ const bound=(n,lo,hi)=>Math.min(hi,Math.max(lo,n));
 function moveView(x,y){originX=bound(Math.round(x),0,SIDE-span());originY=bound(Math.round(y),0,SIDE-span())}
 
 // ---------- cell markers (shape + color, so culture never relies on color alone) ----------
-function shape(c2,c,x,y,u){
-  c2.fillStyle=CULT[c].color;c2.beginPath();
+function shape(c2,c,x,y,u,color){
+  c2.fillStyle=color||CULT[c].color;c2.beginPath();
   const m=u/2,cx=x+m,cy=y+m;
   if(c===1){c2.rect(x+.1*u,y+.1*u,.8*u,.8*u)}
   else if(c===2){c2.moveTo(cx,y);c2.lineTo(x+u,cy);c2.lineTo(cx,y+u);c2.lineTo(x,cy);c2.closePath()}
@@ -46,10 +46,26 @@ for(const c of IDS){
 }
 
 // ---------- history of the run ----------
+// ---------- colour evolution ----------
+function hsl(h,s,l){ // to an [r,g,b] triple
+  s/=100;l/=100;const k=n=>(n+h/30)%12,a=s*Math.min(l,1-l),f=n=>l-a*Math.max(-1,Math.min(k(n)-3,Math.min(9-k(n),1)));
+  return [Math.round(255*f(0)),Math.round(255*f(8)),Math.round(255*f(4))];
+}
+const HUE_RGB=Array.from({length:360},(_,h)=>hsl(h,72,60)), HUE_CSS=HUE_RGB.map(([r,g,b])=>`rgb(${r},${g},${b})`);
+const BINS=36; // 10-degree slices of the colour wheel
+// Shades that lie within 30 degrees of each other (3 empty slices or fewer between them) form one colour group.
+function colorGroups(hist){
+  const occ=Array.from(hist,b=>b>0);
+  if(occ.every(Boolean))return 1;
+  const start=occ.indexOf(false);if(start<0||!occ.some(Boolean))return 0;
+  let groups=0,gap=99;
+  for(let k=1;k<=BINS;k++){if(occ[(start+k)%BINS]){if(gap>=3)groups++;gap=0}else gap++}
+  return groups;
+}
 function sample(){
-  const n=[sim.turn,0,0,0,0,0,0];let f=0,cap=0;
-  for(let i=0;i<AREA;i++){n[sim.board[i]]++;f+=sim.food[i];cap+=sim.cap[i]}
-  n[0]=sim.turn;n[6]=cap?f/cap*100:0;return n;
+  const n=[sim.turn,0,0,0,0,0,0,null];let f=0,cap=0;const hist=sim.hueOn?new Uint16Array(BINS):null;
+  for(let i=0;i<AREA;i++){const c=sim.board[i];n[c]++;f+=sim.food[i];cap+=sim.cap[i];if(hist&&c)hist[Math.floor(sim.hue[i]/10)]++}
+  n[0]=sim.turn;n[6]=cap?f/cap*100:0;n[7]=hist;return n;
 }
 function resetTrace(){trace=[sample()];hover=null;chartsDirty=true}
 function advance(){
@@ -146,14 +162,20 @@ function drawBoard(){
     for(let n=0;n<=count;n++){const p=Math.round(n*unit)+.5;ctx.moveTo(p,0);ctx.lineTo(p,pixels);ctx.moveTo(0,p);ctx.lineTo(pixels,p)}
     ctx.stroke();
   }
+  const hueMode=sim.hueOn, cellImage=hueMode&&unit<4?ctx.createImageData(count,count):null, cellData=cellImage&&cellImage.data;
   const n=[0,0,0,0,0,0],mat=[0,0,0,0,0,0],bel=[0,0,0,0,0,0],ages=[0,0,0,0,0,0];
   for(let i=0;i<AREA;i++){
     const c=sim.board[i];if(!c)continue;
     n[c]++;mat[c]+=sim.gMat[i];bel[c]+=sim.selection?sim.gBelly[i]:sim.traits[c].belly;ages[c]+=sim.age[i];
     const x=i%SIDE-originX,y=Math.floor(i/SIDE)-originY;
     if(x<0||y<0||x>=count||y>=count)continue;
-    if(unit<4){ctx.fillStyle=CULT[c].color;ctx.fillRect(x*unit+.08*unit,y*unit+.08*unit,unit*.84,unit*.84)}
-    else shape(ctx,c,x*unit,y*unit,unit);
+    if(hueMode&&unit<4){const k=(y*count+x)*4,rgb=HUE_RGB[sim.hue[i]];cellData[k]=rgb[0];cellData[k+1]=rgb[1];cellData[k+2]=rgb[2];cellData[k+3]=255}
+    else if(unit<4){ctx.fillStyle=CULT[c].color;ctx.fillRect(x*unit+.08*unit,y*unit+.08*unit,unit*.84,unit*.84)}
+    else shape(ctx,c,x*unit,y*unit,unit,hueMode?HUE_CSS[sim.hue[i]]:null);
+  }
+  if(cellImage){
+    const k=document.createElement('canvas');k.width=k.height=count;k.getContext('2d').putImageData(cellImage,0,0);
+    ctx.imageSmoothingEnabled=false;ctx.drawImage(k,0,0,pixels,pixels);
   }
   if(selected!==null){
     const x=selected%SIDE-originX,y=Math.floor(selected/SIDE)-originY;
@@ -169,7 +191,7 @@ function drawBoard(){
 function describe(s){
   const c=sim.board[s],parts=['Site ('+(s%SIDE+1)+', '+(Math.floor(s/SIDE)+1)+')'];
   if(c){
-    parts.push(CULT[c].name,'Age '+sim.age[s]+(sim.aging?'/'+sim.lifespan(c,sim.gMat[s]):''));
+    parts.push(CULT[c].name+(sim.hueOn?' line, shade '+sim.hue[s]+'°':''),'Age '+sim.age[s]+(sim.aging?'/'+sim.lifespan(c,sim.gMat[s]):''));
     if(sim.bellyOn)parts.push('Belly '+sim.belly[s]+'/'+sim.bellyCap(s));
     if(sim.selection)parts.push('Maturity gene '+sim.gMat[s]);
   }else parts.push('Empty');
@@ -234,6 +256,48 @@ function plot(el,series,yMax,fmt){
     for(const s of series){c.beginPath();c.arc(X(p[0]),Y(p[s.col]),5,0,7);c.fillStyle=s.color;c.fill();c.lineWidth=2;c.strokeStyle=INK.surface;c.stroke()}
   }
 }
+// The colour river: one column per turn, one row per 10-degree slice of the colour wheel,
+// each slice drawn in its own shade and as bright as its share of the cells.
+const riverCanvas=document.createElement('canvas');
+function drawRiver(){
+  const block=$('riverBlock'),has=trace.some(p=>p[7]);
+  block.hidden=!has&&!sim.hueOn;
+  $('groupsReading').hidden=!sim.hueOn;
+  const last=trace.at(-1);$('groups').textContent=last[7]?colorGroups(last[7]):'—';
+  if(block.hidden)return;
+  const el=$('riverChart'),g=geometry(el),{c,L,T,pw,ph}=g;
+  c.clearRect(0,0,g.W,g.H);
+  const cols=Math.max(1,Math.min(trace.length,Math.round(pw))),stride=trace.length/cols;
+  // 0 and 360 degrees are the same colour, so the wheel is cut open at its emptiest slice over the whole run
+  const use=new Float64Array(BINS);for(const p of trace)if(p[7])for(let b=0;b<BINS;b++)use[b]+=p[7][b];
+  let cut=0;for(let b=1;b<BINS;b++)if(use[b]<use[cut])cut=b;
+  const row=b=>BINS-1-((b-cut+BINS)%BINS);
+  riverCanvas.width=cols;riverCanvas.height=BINS;
+  const rc=riverCanvas.getContext('2d'),img=rc.createImageData(cols,BINS);
+  for(let x=0;x<cols;x++){
+    const p=trace[Math.min(trace.length-1,Math.floor(x*stride))],hist=p[7];if(!hist)continue;
+    let total=0,top=0;for(const v of hist){total+=v;if(v>top)top=v}
+    if(!total)continue;
+    for(let b=0;b<BINS;b++){
+      if(!hist[b])continue;
+      const k=(row(b)*cols+x)*4,rgb=HUE_RGB[b*10+5],a=Math.sqrt(hist[b]/top);
+      img.data[k]=rgb[0];img.data[k+1]=rgb[1];img.data[k+2]=rgb[2];img.data[k+3]=Math.round(40+215*a);
+    }
+  }
+  rc.putImageData(img,0,0);
+  c.imageSmoothingEnabled=false;c.drawImage(riverCanvas,L,T,pw,ph);
+  c.font='12px system-ui,sans-serif';c.fillStyle=INK.text;c.textAlign='right';c.textBaseline='middle';
+  for(const q of [0,90,180,270,360]){const y=T+ph-q/360*ph,d=(cut*10+q)%360;c.fillText(d+'°',L-8,y);c.strokeStyle=INK.grid;c.lineWidth=1;c.beginPath();c.moveTo(L,Math.round(y)+.5);c.lineTo(L+pw,Math.round(y)+.5);c.stroke()}
+  c.textBaseline='top';c.textAlign='left';c.fillText('Turn '+g.t0,L,T+ph+7);c.textAlign='right';c.fillText('Turn '+trace.at(-1)[0],L+pw,T+ph+7);
+  if(last[7]){c.textAlign='left';c.textBaseline='middle';c.fillText(colorGroups(last[7])+' colour group'+(colorGroups(last[7])===1?'':'s'),L+pw+8,T+10)}
+  const tip=$('riverTip');
+  if(hover===null||!trace[hover][7]){tip.hidden=true;return}
+  const p=trace[hover],hist=p[7],total=hist.reduce((s,v)=>s+v,0);
+  const topShades=[...hist].map((v,b)=>[v,b]).filter(([v])=>v).sort((a,b)=>b[0]-a[0]).slice(0,3).map(([v,b])=>b*10+'–'+(b*10+9)+'° '+Math.round(100*v/total)+'%');
+  tip.hidden=false;tip.textContent='Turn '+p[0]+' · '+colorGroups(hist)+' colour group'+(colorGroups(hist)===1?'':'s')+(topShades.length?' · '+topShades.join(', '):'');
+  const x=g.X(p[0]);tip.style.left=Math.max(4,Math.min(x+12,g.W-tip.offsetWidth-4))+'px';
+  c.strokeStyle=INK.text;c.lineWidth=1;c.beginPath();c.moveTo(Math.round(x)+.5,T);c.lineTo(Math.round(x)+.5,T+ph);c.stroke();
+}
 function activeCultures(){return IDS.filter(c=>trace.some(p=>p[c]>0))}
 function drawCharts(){
   const live=activeCultures();
@@ -247,6 +311,7 @@ function drawCharts(){
     tip.hidden=false;tip.textContent=text(trace[hover]);
     tip.style.left=Math.max(4,Math.min(x+12,g.W-tip.offsetWidth-4))+'px';
   }
+  drawRiver();
   chartsDirty=false;
 }
 function renderTable(){
@@ -258,7 +323,7 @@ function renderTable(){
   box.innerHTML='<table><thead><tr><th>Turn</th>'+live.map(c=>'<th>'+CULT[c].name+'</th>').join('')+'<th>Food</th></tr></thead><tbody>'+rows+'</tbody></table>'+(stride>1?'<p class="note">Every '+stride+'th turn shown.</p>':'');
   tableTime=performance.now();
 }
-for(const el of [$('popChart'),$('foodChart')]){
+for(const el of [$('popChart'),$('foodChart'),$('riverChart')]){
   el.onpointermove=e=>{
     const g=geometry(el),x=e.clientX-el.getBoundingClientRect().left;
     const t=g.t0+(x-g.L)/g.pw*(g.t1-g.t0);let lo=0,hi=trace.length-1;
@@ -308,6 +373,7 @@ function draw(){
   $('status').textContent=seeking?'Seeking…':running?'Running':alive?'Paused':sim.turn?'All cells died':'Empty board';
   if(!seeking) syncTimeline(sim.turn);
   syncFrozen();
+  const white=document.querySelector('[data-tool="5"]').lastChild;white.textContent=sim.hueOn?'White (violet)':'White';
 }
 
 // ---------- playback ----------
@@ -529,13 +595,14 @@ function linkHash(start){
 function applyHash(hash){
   const p=new URLSearchParams(hash.replace(/^#/,''));
   if(!p.has('s')||!(p.has('l')||p.has('b')))return false;
-  const flags=p.get('f')||'11110000',traits=decodeTraits(p.get('t')||encodeTraits(sim.traits)),seed=Number(p.get('s'))>>>0;
-  if(!/^[01]{8}$/.test(flags))throw new Error('flags');
+  let flags=p.get('f')||'11110000';const traits=decodeTraits(p.get('t')||encodeTraits(sim.traits)),seed=Number(p.get('s'))>>>0;
+  if(!/^[01]{8,9}$/.test(flags))throw new Error('flags');
+  if(flags.length===8)flags=flags.slice(0,7)+'0'+flags[7]; // links made before Color evolution
   const cells=p.has('b')?decodeBoard(p.get('b')):null;
   const used=p.has('p')?[...p.get('p')].map(Number):[1,2];
   if(!used.length||used.some(c=>!IDS.includes(c)))throw new Error('pool');
   FLAGS.forEach((f,k)=>{sim[f]=flags[k]==='1';$(f).checked=sim[f]});
-  sim.setLand(flags[7]==='1'?Number(p.get('g'))>>>0:null);$('land').checked=sim.landSeed!==null;
+  sim.setLand(flags[8]==='1'?Number(p.get('g'))>>>0:null);$('land').checked=sim.landSeed!==null;
   if(cells){
     sim.traits=traits;fresh(false);
     for(const [i,c,k] of cells){sim.board[i]=c;sim.clocks[i]=sim.gMat[i]=k;sim.gBelly[i]=sim.belly[i]=traits[c].belly}

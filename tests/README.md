@@ -28,6 +28,8 @@ To use an installed Chrome instead of Playwright's Chromium, set `CHROME_PATH`, 
 - Migration to safe land, preferring vacant then richer sites; no migration when it is off.
 - Bellies and their upkeep, old age tied to maturity, selection with mutations, varied land.
 - Cells placed by hand anywhere, without adding rest to dead land.
+- Color evolution: shade distance round the wheel, the majority rule on shades, drift by 3-degree steps,
+  kinship within 30 degrees deciding protection and raids, assimilation, migrants keeping their shade.
 - With the optional rules off and two cultures, the engine still reproduces the original one
   (`fixtures/engine-original.js`) turn for turn.
 
@@ -42,4 +44,4 @@ seeking, replaying and branching after thinning and edits, Hand of God replays.
 **Browser** (`ui/ui.test.cjs`, scripts in `ui/scripts/`): drawing with the mouse, Randomize, Run, Pause, Step,
 Restart, New race, speeds ×1 to ×100 giving the same game, charts and table, rules switched mid-run, soil view,
 zoom and panning, Inspect, shared links, turn history, Hand of God, culture settings, frozen settings,
-info icons, the empty-board guard, painting on exhausted land, no console errors, at 1440 and 1024 pixels wide.
+info icons, the empty-board guard, painting on exhausted land, Color evolution with its colour river and colour groups, no console errors, at 1440 and 1024 pixels wide.
