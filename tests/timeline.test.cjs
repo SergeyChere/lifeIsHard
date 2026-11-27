@@ -85,3 +85,36 @@ test('seek, replay and branch stay exact after thinning and mid-run edits', asyn
   for (let i = 0; i < 65; i++) { history.advance(past); branch.step(); }
   assertSame(await seek(history, 74), branch);
 });
+
+test('Hand of God: cells drawn mid-run replay exactly and branch the future', async () => {
+  const sim = new Colony(), reference = new Colony(), history = new TurnHistory(4, 600000);
+  for (const game of [sim, reference]) game.randomize(77, [1, 2, 3]);
+  history.reset(sim);
+  const hands = new Map([
+    [7, {type:'paint', cells:[[100 * SIDE + 100, 5], [100 * SIDE + 101, 5], [5, 4]]}],
+    [21, {type:'paint', cells:[[100 * SIDE + 100, 0], [50 * SIDE + 50, 2]]}]
+  ]);
+  const states = new Map();
+  for (let turn = 0; turn <= 60; turn++) {
+    if (turn) { history.advance(sim); reference.step(); }
+    const event = hands.get(turn);
+    if (event) {
+      for (const [i, c] of event.cells) sim.paint(i, c);  // drawn by hand first, as the page does
+      history.edit(sim, event, true);
+      applyDecision(reference, event);
+    }
+    states.set(turn, checkpoint(reference));
+  }
+  assertSame(sim, reference);
+  for (const turn of [6, 7, 8, 20, 21, 22, 45, 60]) assertSame(await seek(history, turn), restoreCheckpoint(states.get(turn)));
+  assert.deepEqual(history.handTurns(), [7, 21]);
+  // a new hand in the past replaces the future after it
+  const past = await seek(history, 15), branch = restoreCheckpoint(states.get(15));
+  const event = {type:'paint', cells:[[120 * SIDE + 30, 1]]};
+  for (const [i, c] of event.cells) past.paint(i, c);
+  history.edit(past, event, true); applyDecision(branch, event);
+  assert.equal(history.last, 15);
+  assert.deepEqual(history.handTurns(), [7, 15]);
+  for (let i = 0; i < 20; i++) { history.advance(past); branch.step(); }
+  assertSame(await seek(history, 35), branch);
+});

@@ -187,6 +187,9 @@ function applyDecision(sim, event) {
     sim.setLand(event.seed);
   } else if (event.type === 'traits') {
     sim.traits[event.culture] = {...event.value};
+  } else if (event.type === 'paint') {
+    // Hand of God: cells placed or erased by hand, replayed in the same order (and so with the same clocks).
+    for (const [i, c] of event.cells) sim.paint(i, c);
   }
 }
 
@@ -228,13 +231,15 @@ class TurnHistory {
     }
   }
 
-  edit(sim, event) {
+  // Records a decision at the current turn (applying it unless the caller already did) and,
+  // if the turn lies in the past, replaces the recorded future with a new branch.
+  edit(sim, event, applied = false) {
     if (sim.turn < this.last) {
       this.last = sim.turn;
       while (this.points.at(-1).turn > sim.turn) this.bytes -= this.points.pop().bytes.length;
       for (const turn of this.decisions.keys()) if (turn > sim.turn) this.decisions.delete(turn);
     }
-    applyDecision(sim, event);
+    if (!applied) applyDecision(sim, event);
     if (!this.decisions.has(sim.turn)) this.decisions.set(sim.turn, []);
     this.decisions.get(sim.turn).push(event);
     if (this.points.at(-1).turn === sim.turn) {
@@ -243,6 +248,12 @@ class TurnHistory {
       this.bytes += point.bytes.length - old.bytes.length;
       this.trimBudget();
     }
+  }
+
+  handTurns() {
+    const turns = [];
+    for (const [turn, events] of this.decisions) if (turn <= this.last && events.some(e => e.type === 'paint')) turns.push(turn);
+    return turns;
   }
 
   async seek(turn, yieldFrame, cancelled) {

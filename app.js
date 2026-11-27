@@ -64,8 +64,8 @@ function advance(){
   chartsDirty=true;
 }
 
-function editHistory(event) {
-  timeline.edit(sim, event);
+function editHistory(event, applied=false) {
+  timeline.edit(sim, event, applied);
   while (trace.length && trace.at(-1)[0] >= sim.turn) trace.pop();
   trace.push(sample());
   hover=null; chartsDirty=true;
@@ -96,6 +96,22 @@ $('historyTurn').oninput=async e=>{
   }
 };
 
+// Drawing at turn 0 sets the starting position. Drawing at any later turn is the Hand of God:
+// the run keeps its history up to this turn and goes on from here with the new cells.
+function handOfGod(cells,hungry){
+  const placed=cells.filter(([,c])=>c).length,erased=cells.length-placed;
+  const hungryNote=hungry?' Cells on land with no food will move or die next turn'+(sim.bellyOn?' unless their belly carries them.':'.'):'';
+  if(sim.turn===0){
+    baseLayout=null;snapshot();
+    if(hungry)hint('Placed on land with no food: those cells will move or die next turn'+(sim.bellyOn?' unless their belly carries them.':'.'),5000);
+    return;
+  }
+  const branch=sim.turn<timeline.last;
+  editHistory({type:'paint',cells},true);
+  const what=[placed&&placed+' cell'+(placed>1?'s':'')+' placed',erased&&erased+' erased'].filter(Boolean).join(', ');
+  hint('Hand of God at turn '+sim.turn+': '+what+'. Run goes on from here'+(branch?'; the old future is replaced.':'.')+hungryNote,7000);
+}
+let markKey='';
 function syncTimeline(turn) {
   const slider=$('historyTurn');
   slider.max=timeline.last;
@@ -105,6 +121,11 @@ function syncTimeline(turn) {
   $('historyPosition').textContent=turn+' / '+timeline.last;
   const mb=n=>(n/1048576).toFixed(1);
   $('historyMemory').textContent='Saved moments: '+timeline.points.length+' · '+mb(timeline.bytes)+' MB of '+mb(timeline.budget)+' MB · one every '+timeline.stride+' turns';
+  const hands=timeline.handTurns(),key=timeline.last+':'+hands.join(',');
+  if(key!==markKey){
+    markKey=key;const box=$('historyMarks');box.textContent='';
+    for(const t of hands){const m=document.createElement('span');m.style.left=(timeline.last?t/timeline.last*100:0)+'%';m.title='Hand of God at turn '+t;box.append(m)}
+  }
   document.querySelector('aside').inert=seeking;
   document.querySelector('.cultures').inert=seeking;
 }
@@ -434,7 +455,7 @@ function paintTo(pt){
   const [x,y]=pt,[a,b]=drag.last||pt,n=Math.max(1,Math.abs(x-a),Math.abs(y-b));
   for(let t=1;t<=n;t++){
     selected=Math.round(a+(x-a)*t/n)+SIDE*Math.round(b+(y-b)*t/n);
-    if(sim.paint(selected,Number(tool))){drag.changed=true;if(tool!=='0'&&sim.resources&&!sim.food[selected])drag.hungry=true}
+    if(sim.paint(selected,Number(tool))){drag.changed=true;drag.cells.push([selected,Number(tool)]);if(tool!=='0'&&sim.resources&&!sim.food[selected])drag.hungry=true}
   }
   drag.last=pt;draw();
 }
@@ -445,7 +466,7 @@ canvas.onpointerdown=e=>{
   const pan=e.button===1||e.button===2;
   if(!pan&&e.button!==0)return;
   if(!pan&&tool==='inspect'){selected=pt[1]*SIDE+pt[0];draw();return}
-  drag={id:e.pointerId,pan,last:null,changed:false,x:e.clientX,y:e.clientY,ox:originX,oy:originY};
+  drag={id:e.pointerId,pan,last:null,changed:false,cells:[],x:e.clientX,y:e.clientY,ox:originX,oy:originY};
   canvas.setPointerCapture(e.pointerId);
   if(pan)canvas.style.cursor='grabbing';else{pause();paintTo(pt)}
 };
@@ -456,8 +477,7 @@ canvas.onpointermove=e=>{
 };
 canvas.onlostpointercapture=e=>{
   if(!drag||drag.id!==e.pointerId)return;
-  if(drag.changed){baseLayout=null;snapshot()}
-  if(drag.hungry)hint('Placed on land with no food: those cells will move or die next turn'+(sim.bellyOn?' unless their belly carries them.':'.'),5000);
+  if(drag.changed)handOfGod(drag.cells,drag.hungry);
   canvas.style.cursor='';drag=null;draw();
 };
 canvas.onkeydown=e=>{
@@ -466,7 +486,7 @@ canvas.onkeydown=e=>{
   if(!d && e.key!==' ' && e.key!=='Enter')return;e.preventDefault();
   if(selected===null)selected=Math.floor(originY+span()/2)*SIDE+Math.floor(originX+span()/2);
   if(d){const x=bound(selected%SIDE+d[0],0,SIDE-1),y=bound(Math.floor(selected/SIDE)+d[1],0,SIDE-1);selected=y*SIDE+x;moveView(Math.min(x,Math.max(originX,x-span()+1)),Math.min(y,Math.max(originY,y-span()+1)))}
-  else if(tool!=='inspect'){pause();if(sim.paint(selected,Number(tool))){baseLayout=null;snapshot()}}
+  else if(tool!=='inspect'){pause();if(sim.paint(selected,Number(tool)))handOfGod([[selected,Number(tool)]],tool!=='0'&&sim.resources&&!sim.food[selected])}
   draw();
 };
 
@@ -530,7 +550,7 @@ $('share').onclick=async()=>{
   const start=startingPosition(),hash=linkHash(start),url=location.href.split('#')[0]+'#'+hash;
   try{history.replaceState(null,'','#'+hash)}catch(e){}
   const pristine=start.food.every((f,i)=>f===start.cap[i])&&!start.visits.some(Boolean)&&!start.age.some(Boolean);
-  const note=pristine?'':' Soil history and ages are not included.';
+  const note=(pristine?'':' Soil history and ages are not included.')+(timeline.handTurns().length?' Hand of God changes are not included: the link starts from turn 0.':'');
   try{await navigator.clipboard.writeText(url);hint('Link copied: it opens this starting position, race, land, rules and cultures.'+note,6000)}
   catch(e){hint('Link is in the address bar: copy it from there.'+note,6000)}
 };
