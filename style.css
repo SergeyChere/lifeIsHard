@@ -10,3 +10,7 @@ canvas.mark{display:inline-block;background:none;outline:none;aspect-ratio:auto;
 .timeline input:focus-visible{outline:2px solid #d2ff9c;outline-offset:2px}
 .timeline small{grid-column:1/-1;color:#acb9b2;font-size:.82rem}
 .cultures-head{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin-bottom:.4rem}.cultures-head h2{margin:0}.cultures-head .buttons{margin:0}
+.rule{display:flex;align-items:center;gap:.25rem}.rule label{flex:0 1 auto}.head-info{display:inline-flex;align-items:center;gap:.35rem}
+button.info{min-height:0;width:18px;height:18px;padding:0;border-radius:50%;display:inline-grid;place-items:center;font:italic 700 11px/1 Georgia,'Times New Roman',serif;color:#acb9b2;background:transparent;border:1px solid #66746c;cursor:help;flex:none}
+button.info:hover,button.info:focus-visible,button.info[aria-expanded=true]{color:#172412;background:#d2f6a8;border-color:#d2f6a8}
+#tooltip{position:fixed;z-index:50;max-width:300px;padding:.55rem .7rem;background:#1b211e;border:1px solid #55635a;border-radius:6px;color:#e7ebe9;font-size:.85rem;line-height:1.4;box-shadow:0 6px 20px rgba(0,0,0,.45);pointer-events:none}

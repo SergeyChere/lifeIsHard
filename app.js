@@ -505,3 +505,29 @@ $('share').onclick=async()=>{
 window.addEventListener('resize',()=>{chartsDirty=true;draw()});window.addEventListener('pagehide',pause);
 showTraits();snapshot();hint(tips[tool]+' '+DEFAULT_HINT);
 try{if(!applyHash(location.hash))draw()}catch(e){fresh(false);hint('That link could not be read, so the board starts empty.',6000)}
+
+// ---------- info tooltips ----------
+// One floating tooltip, positioned next to the hovered or focused i and kept inside the window.
+let tipOwner=null;
+function showTip(button){
+  const tip=$('tooltip');tipOwner=button;
+  tip.textContent=button.dataset.tip;tip.hidden=false;
+  button.setAttribute('aria-describedby','tooltip');button.setAttribute('aria-expanded','true');
+  const r=button.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight,gap=8;
+  let left=Math.min(Math.max(8,r.left+r.width/2-w/2),innerWidth-w-8);
+  let top=r.bottom+gap; if(top+h>innerHeight-8)top=r.top-h-gap;
+  tip.style.left=left+'px';tip.style.top=Math.max(8,top)+'px';
+}
+function hideTip(){
+  if(!tipOwner)return;
+  tipOwner.removeAttribute('aria-describedby');tipOwner.setAttribute('aria-expanded','false');
+  $('tooltip').hidden=true;tipOwner=null;
+}
+for(const b of document.querySelectorAll('button.info')){
+  b.setAttribute('aria-expanded','false');
+  b.addEventListener('mouseenter',()=>showTip(b));b.addEventListener('mouseleave',()=>{if(document.activeElement!==b)hideTip()});
+  b.addEventListener('focus',()=>showTip(b));b.addEventListener('blur',hideTip);
+  b.addEventListener('click',e=>{e.preventDefault();tipOwner===b?hideTip():showTip(b)});
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')hideTip()});
+window.addEventListener('scroll',hideTip,{passive:true});
