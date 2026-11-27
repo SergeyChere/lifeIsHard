@@ -8,7 +8,7 @@ const MUTATION = 0.2;  // chance per gene that a daughter differs from its paren
 const BELLY_MAX = 6, LIFE_MAX = 200;
 const UPKEEP = 3;      // a belly costs one extra food per turn for every 3 units it can hold, even when full
 // Color evolution: every cell carries a hue (0-359 degrees). Daughters inherit it and, half the time,
-// shift it by 3 degrees. Cells whose hues differ by less than KIN degrees count as one culture.
+// shift it by 3 degrees: three times in four up the wheel, once in four down, so colours travel round it. Cells whose hues differ by less than KIN degrees count as one culture.
 const KIN = 30, HUE_STEP = 3;
 const BASE_HUE = [0, 0, 215, 45, 160, 280]; // red, blue, yellow, green; white has no hue, so it starts as violet
 const hueDist = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
@@ -295,7 +295,7 @@ class Colony {
           else { clocks[j]=gMat[j]=this.mature(c); gBelly[j]=this.traits[c].belly; }
           age[j]=0; belly[j]=Math.min(belly[i],this.selection?gBelly[j]:this.traits[c].belly);
           hue[j]=hue[i];
-          if(this.hueOn && this.roll(2)===0) hue[j]=(hue[i]+(this.roll(2)?HUE_STEP:360-HUE_STEP))%360; // colour drifts with each generation
+          if(this.hueOn && this.roll(2)===0) hue[j]=(hue[i]+(this.roll(4)?HUE_STEP:360-HUE_STEP))%360; // colour drifts, mostly up the wheel
         }
       }
       if(move)this.stats.moved++;
