@@ -346,6 +346,20 @@ function showTraits(){
   for(const c of IDS){const t=sim.traits[c];$('min'+c).value=t.min;$('max'+c).value=t.max;$('belly'+c).value=t.belly;$('life'+c).value=t.life;$('raid'+c).checked=t.raid}
   for(const c of IDS)$('pool'+c).checked=pool.includes(c);
 }
+// Every culture gets its own settings at once; each change is recorded in the turn history.
+function setCultures(make){
+  for(const c of IDS)editHistory({type:'traits',culture:c,value:make(c)});
+  showTraits();draw();
+}
+const pick=(lo,hi)=>lo+Math.floor(Math.random()*(hi-lo+1));
+$('randomCultures').onclick=()=>{
+  setCultures(()=>{const min=pick(1,8);return {min,max:Math.min(10,min+pick(0,3)),raid:Math.random()<.7,belly:pick(0,BELLY_MAX),life:10*pick(2,15)}});
+  hint('Each culture now has its own settings: see the Cultures table.',5000);
+};
+$('resetCultures').onclick=()=>{
+  setCultures(()=>({min:3,max:6,raid:true,belly:2,life:60}));
+  hint('All cultures are equal again.',4000);
+};
 function readTraits(c,k){
   let min=Number($('min'+c).value),max=Number($('max'+c).value);
   if(min>max){if(k==='min')max=min;else min=max}
