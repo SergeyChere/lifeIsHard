@@ -5,27 +5,53 @@ const canvas=$('board'), ctx=canvas.getContext('2d');
 const soil=document.createElement('canvas'); soil.width=soil.height=SIDE;
 const soilCtx=soil.getContext('2d'), soilImage=soilCtx.createImageData(SIDE,SIDE);
 const zoomLevels=[1,2,4,10,20];
-const INK={red:'#ff605c',blue:'#519fff',food:'#7fbf5f',grid:'#262d29',text:'#acb9b2',surface:'#111417'};
+const CULT=[null,
+  {name:'Red',color:'#ff605c',key:'R'},{name:'Blue',color:'#519fff',key:'B'},{name:'Yellow',color:'#d9a514',key:'Y'},
+  {name:'Green',color:'#12b394',key:'G'},{name:'White',color:'#e9edea',key:'W'}];
+const IDS=[1,2,3,4,5];
+const INK={food:'#b7a99a',grid:'#262d29',text:'#acb9b2',surface:'#111417'};
 const DEFAULT_HINT='Scroll to zoom, right-drag to move the view.';
-const tips={'1':'Drag to paint red cells.','2':'Drag to paint blue cells.','0':'Drag to erase cells.',inspect:'Click a site to follow its food supply.'};
+const tips={'0':'Drag to erase cells.',inspect:'Click a site to follow its food supply.'};
+for(const c of IDS)tips[c]='Drag to paint '+CULT[c].name.toLowerCase()+' cells.';
+const FLAGS=['race','resources','migration','forgiveness','bellyOn','aging','selection'];
 let originX=0,originY=0,zoomIndex=0, tool='1', selected=null, drag=null, wheel=0;
 let baseline, baseLayout=null, trace=[], hover=null, chartsDirty=true, tableTime=0;
-let running=false, speed=1, frame=0, due=0, hintTimer=0;
+let running=false, speed=1, frame=0, due=0, hintTimer=0, pool=[1,2,3,4,5];
 const span=()=>SIDE/zoomLevels[zoomIndex];
 const bound=(n,lo,hi)=>Math.min(hi,Math.max(lo,n));
-function moveView(x,y){
-  originX=bound(Math.round(x),0,SIDE-span()); originY=bound(Math.round(y),0,SIDE-span());
+function moveView(x,y){originX=bound(Math.round(x),0,SIDE-span());originY=bound(Math.round(y),0,SIDE-span())}
+
+// ---------- cell markers (shape + color, so culture never relies on color alone) ----------
+function shape(c2,c,x,y,u){
+  c2.fillStyle=CULT[c].color;c2.beginPath();
+  const m=u/2,cx=x+m,cy=y+m;
+  if(c===1){c2.rect(x+.1*u,y+.1*u,.8*u,.8*u)}
+  else if(c===2){c2.moveTo(cx,y);c2.lineTo(x+u,cy);c2.lineTo(cx,y+u);c2.lineTo(x,cy);c2.closePath()}
+  else if(c===3){c2.arc(cx,cy,.44*u,0,7)}
+  else if(c===4){c2.moveTo(cx,y+.06*u);c2.lineTo(x+.96*u,y+.9*u);c2.lineTo(x+.04*u,y+.9*u);c2.closePath()}
+  else{const w=.3*u;c2.rect(cx-w/2,y+.06*u,w,.88*u);c2.rect(x+.06*u,cy-w/2,.88*u,w)}
+  c2.fill();
+}
+function marker(c,size=12){
+  const k=document.createElement('canvas'),d=Math.min(devicePixelRatio||1,2);
+  k.width=k.height=size*d;k.style.width=k.style.height=size+'px';k.className='mark';
+  shape(k.getContext('2d'),c,0,0,size*d);return k;
+}
+for(const c of IDS){
+  const s=document.createElement('span');s.append(marker(c),' '+CULT[c].name+' ');const b=document.createElement('b');b.id='n'+c;b.textContent='0';s.append(b);$('counts').append(s);
+  const l=document.createElement('span');l.append(marker(c),' '+CULT[c].name);$('legend').append(l);
+  document.querySelector('[data-tool="'+c+'"]').prepend(marker(c),' ');
 }
 
 // ---------- history of the run ----------
 function sample(){
-  let r=0,b=0,f=0;
-  for(let i=0;i<AREA;i++){const c=sim.board[i]; if(c===1)r++; else if(c===2)b++; f+=sim.food[i]}
-  return [sim.turn,r,b,f/(AREA*CAPACITY)*100];
+  const n=[sim.turn,0,0,0,0,0,0];let f=0,cap=0;
+  for(let i=0;i<AREA;i++){n[sim.board[i]]++;f+=sim.food[i];cap+=sim.cap[i]}
+  n[0]=sim.turn;n[6]=cap?f/cap*100:0;return n;
 }
 function resetTrace(){trace=[sample()];hover=null;chartsDirty=true}
 function advance(){
-  sim.step(); trace.push(sample());
+  sim.step();trace.push(sample());
   if(trace.length>20000){const last=trace.length-1;trace=trace.filter((_,k)=>k%2===0||k===last)}
   chartsDirty=true;
 }
@@ -37,7 +63,7 @@ function drawBoard(){
   const count=span(), unit=pixels/count;
   if($('soil').checked){
     const d=soilImage.data;
-    for(let i=0;i<AREA;i++){const t=sim.food[i]/CAPACITY,k=i*4;d[k]=10+14*t;d[k+1]=10+52*t;d[k+2]=10+22*t;d[k+3]=255}
+    for(let i=0;i<AREA;i++){const t=sim.food[i]/CAPACITY,k=i*4;d[k]=10+44*t;d[k+1]=10+40*t;d[k+2]=10+34*t;d[k+3]=255}
     soilCtx.putImageData(soilImage,0,0);
     ctx.imageSmoothingEnabled=false;ctx.drawImage(soil,originX,originY,count,count,0,0,pixels,pixels);
   }else{ctx.fillStyle='#000';ctx.fillRect(0,0,pixels,pixels)}
@@ -46,26 +72,41 @@ function drawBoard(){
     for(let n=0;n<=count;n++){const p=Math.round(n*unit)+.5;ctx.moveTo(p,0);ctx.lineTo(p,pixels);ctx.moveTo(0,p);ctx.lineTo(pixels,p)}
     ctx.stroke();
   }
-  let red=0,blue=0;
+  const n=[0,0,0,0,0,0],mat=[0,0,0,0,0,0],bel=[0,0,0,0,0,0],ages=[0,0,0,0,0,0];
   for(let i=0;i<AREA;i++){
     const c=sim.board[i];if(!c)continue;
-    if(c===1)red++;else blue++;
+    n[c]++;mat[c]+=sim.gMat[i];bel[c]+=sim.selection?sim.gBelly[i]:sim.traits[c].belly;ages[c]+=sim.age[i];
     const x=i%SIDE-originX,y=Math.floor(i/SIDE)-originY;
     if(x<0||y<0||x>=count||y>=count)continue;
-    const px=x*unit,py=y*unit;
-    ctx.fillStyle=c===1?INK.red:INK.blue;
-    if(c===1 || unit<4)ctx.fillRect(px+.08*unit,py+.08*unit,unit*.84,unit*.84);
-    else{ctx.beginPath();ctx.moveTo(px+unit/2,py);ctx.lineTo(px+unit,py+unit/2);ctx.lineTo(px+unit/2,py+unit);ctx.lineTo(px,py+unit/2);ctx.closePath();ctx.fill()}
+    if(unit<4){ctx.fillStyle=CULT[c].color;ctx.fillRect(x*unit+.08*unit,y*unit+.08*unit,unit*.84,unit*.84)}
+    else shape(ctx,c,x*unit,y*unit,unit);
   }
   if(selected!==null){
     const x=selected%SIDE-originX,y=Math.floor(selected/SIDE)-originY;
     ctx.strokeStyle='#fff';ctx.lineWidth=1;ctx.strokeRect(x*unit+.5,y*unit+.5,unit-1,unit-1);
-    const s=selected, resting=sim.resources&&!sim.board[s]&&!sim.food[s];
-    const wait=resting?Math.max(0,sim.ready[s]-sim.season-1):0;
-    const fallow=sim.resources&&sim.forgiveness&&sim.visits[s]&&!sim.board[s]&&sim.food[s]===CAPACITY;
-    $('detail').textContent='Site ('+(s%SIDE+1)+', '+(Math.floor(s/SIDE)+1)+') · '+['Empty','Red','Blue'][sim.board[s]]+' · Food '+sim.food[s]+'/10 · Returns '+sim.visits[s]+' · Exhaustion delay '+(10+sim.visits[s])+' turns'+(wait?' · Rest remaining '+wait:'')+(fallow?' · Fallow '+sim.fallow[s]+'/'+FORGIVE:'');
+    $('detail').textContent=describe(selected);
   }else $('detail').textContent='Select Inspect and click a site to see its food and recovery history.';
-  $('red').textContent=red;$('blue').textContent=blue;$('turn').textContent=sim.turn;
+  $('turn').textContent=sim.turn;
+  for(const c of IDS){
+    $('n'+c).textContent=n[c];
+    $('now'+c).textContent=n[c]?'Maturity '+(mat[c]/n[c]).toFixed(1)+' · Belly '+(bel[c]/n[c]).toFixed(1)+' · Age '+(ages[c]/n[c]).toFixed(0):'—';
+  }
+}
+function describe(s){
+  const c=sim.board[s],parts=['Site ('+(s%SIDE+1)+', '+(Math.floor(s/SIDE)+1)+')'];
+  if(c){
+    parts.push(CULT[c].name,'Age '+sim.age[s]+(sim.aging?'/'+sim.traits[c].life:''));
+    if(sim.bellyOn)parts.push('Belly '+sim.belly[s]+'/'+sim.bellyCap(s));
+    if(sim.selection)parts.push('Maturity gene '+sim.gMat[s]);
+  }else parts.push('Empty');
+  const resting=sim.resources&&!c&&!sim.food[s]&&sim.cap[s];
+  const wait=resting?Math.max(0,sim.ready[s]-sim.season-1):0;
+  const fallow=sim.resources&&sim.forgiveness&&sim.visits[s]&&!c&&sim.food[s]===sim.cap[s];
+  parts.push('Food '+sim.food[s]+'/'+sim.cap[s],'Returns '+sim.visits[s],'Exhaustion delay '+(10+sim.visits[s])+' turns');
+  if(!sim.cap[s])parts.push('Barren');
+  if(wait)parts.push('Rest remaining '+wait);
+  if(fallow)parts.push('Fallow '+sim.fallow[s]+'/'+FORGIVE);
+  return parts.join(' · ');
 }
 
 // ---------- charts ----------
@@ -79,7 +120,7 @@ function geometry(el){
   const w=Math.max(1,Math.round(r.width*dpr)),h=Math.max(1,Math.round(r.height*dpr));
   if(el.width!==w||el.height!==h){el.width=w;el.height=h}
   const c=el.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);
-  const W=r.width,H=r.height,L=52,R=88,T=10,B=24;
+  const W=r.width,H=r.height,L=52,R=96,T=10,B=24;
   const t0=trace[0][0],t1=Math.max(trace[trace.length-1][0],t0+10);
   return {c,W,H,L,R,T,B,pw:W-L-R,ph:H-T-B,t0,t1,X:t=>L+(t-t0)/(t1-t0)*(W-L-R)};
 }
@@ -103,34 +144,39 @@ function plot(el,series,yMax,fmt){
   }
   // direct labels at the line ends, nudged apart so they never overlap
   const labels=series.map(s=>({s,y:Y(last[s.col])})).sort((a,b)=>a.y-b.y);
-  for(let k=1;k<labels.length;k++)labels[k].y=Math.max(labels[k].y,labels[k-1].y+15);
+  for(let k=1;k<labels.length;k++)labels[k].y=Math.max(labels[k].y,labels[k-1].y+14);
+  const over=labels.length?labels[labels.length-1].y-(T+ph):0;
+  if(over>0)for(const l of labels)l.y-=over;
   c.textAlign='left';c.textBaseline='middle';c.fillStyle=INK.text;
-  for(const l of labels)c.fillText((l.s.name?l.s.name+' ':'')+fmt(last[l.s.col]),X(last[0])+8,bound(l.y,T+6,T+ph));
+  for(const l of labels)c.fillText((l.s.name?l.s.name+' ':'')+fmt(last[l.s.col]),X(last[0])+8,l.y);
   if(hover!==null){
     const p=trace[hover],x=Math.round(X(p[0]))+.5;
     c.strokeStyle=INK.text;c.lineWidth=1;c.beginPath();c.moveTo(x,T);c.lineTo(x,T+ph);c.stroke();
     for(const s of series){c.beginPath();c.arc(X(p[0]),Y(p[s.col]),5,0,7);c.fillStyle=s.color;c.fill();c.lineWidth=2;c.strokeStyle=INK.surface;c.stroke()}
   }
 }
+function activeCultures(){return IDS.filter(c=>trace.some(p=>p[c]>0))}
 function drawCharts(){
-  const peak=trace.reduce((m,p)=>Math.max(m,p[1],p[2]),0);
-  plot($('popChart'),[{col:1,color:INK.red,name:'Red'},{col:2,color:INK.blue,name:'Blue'}],niceMax(peak),v=>String(Math.round(v)));
-  plot($('foodChart'),[{col:3,color:INK.food}],100,v=>(Number.isInteger(v)?v:v.toFixed(1))+'%');
-  for(const [id,text] of [['popTip',p=>'Turn '+p[0]+' · Red '+p[1]+' · Blue '+p[2]],['foodTip',p=>'Turn '+p[0]+' · Food '+p[3].toFixed(1)+'%']]){
+  const live=activeCultures();
+  const peak=trace.reduce((m,p)=>Math.max(m,p[1],p[2],p[3],p[4],p[5]),0);
+  plot($('popChart'),live.map(c=>({col:c,color:CULT[c].color,name:CULT[c].name})),niceMax(peak),v=>String(Math.round(v)));
+  plot($('foodChart'),[{col:6,color:INK.food}],100,v=>(Number.isInteger(v)?v:v.toFixed(1))+'%');
+  for(const [id,text] of [['popTip',p=>'Turn '+p[0]+(live.length?' · ':'')+live.map(c=>CULT[c].name+' '+p[c]).join(' · ')],['foodTip',p=>'Turn '+p[0]+' · Food '+p[6].toFixed(1)+'%']]){
     const tip=$(id);
     if(hover===null){tip.hidden=true;continue}
     const g=geometry(tip.previousElementSibling),x=g.X(trace[hover][0]);
     tip.hidden=false;tip.textContent=text(trace[hover]);
-    tip.style.left=Math.min(x+12,g.W-tip.offsetWidth-4)+'px';
+    tip.style.left=Math.max(4,Math.min(x+12,g.W-tip.offsetWidth-4))+'px';
   }
   chartsDirty=false;
 }
 function renderTable(){
   const box=$('historyTable');if(!box.parentElement.open)return;
-  const n=trace.length,stride=Math.max(1,Math.ceil(n/200));let rows='';
-  for(let k=0;k<n;k+=stride){const p=trace[k];rows+='<tr><td>'+p[0]+'</td><td>'+p[1]+'</td><td>'+p[2]+'</td><td>'+p[3].toFixed(1)+'%</td></tr>'}
-  if((n-1)%stride){const p=trace[n-1];rows+='<tr><td>'+p[0]+'</td><td>'+p[1]+'</td><td>'+p[2]+'</td><td>'+p[3].toFixed(1)+'%</td></tr>'}
-  box.innerHTML='<table><thead><tr><th>Turn</th><th>Red</th><th>Blue</th><th>Food</th></tr></thead><tbody>'+rows+'</tbody></table>'+(stride>1?'<p class="note">Every '+stride+'th turn shown.</p>':'');
+  const live=activeCultures(),n=trace.length,stride=Math.max(1,Math.ceil(n/200));
+  const row=p=>'<tr><td>'+p[0]+'</td>'+live.map(c=>'<td>'+p[c]+'</td>').join('')+'<td>'+p[6].toFixed(1)+'%</td></tr>';
+  let rows='';for(let k=0;k<n;k+=stride)rows+=row(trace[k]);
+  if((n-1)%stride)rows+=row(trace[n-1]);
+  box.innerHTML='<table><thead><tr><th>Turn</th>'+live.map(c=>'<th>'+CULT[c].name+'</th>').join('')+'<th>Food</th></tr></thead><tbody>'+rows+'</tbody></table>'+(stride>1?'<p class="note">Every '+stride+'th turn shown.</p>':'');
   tableTime=performance.now();
 }
 for(const el of [$('popChart'),$('foodChart')]){
@@ -173,7 +219,7 @@ $('rewind').onclick=restart;
 $('reroll').onclick=()=>{baseline.seed=Math.floor(Math.random()*4294967296);restart()};
 function fresh(random,layout){
   pause();
-  if(random){sim.randomize(layout);baseLayout={layout:sim.layout,traits:copyTraits()}}
+  if(random){sim.randomize(layout,pool.slice());baseLayout={layout:sim.layout,traits:copyTraits(),pool:pool.slice()}}
   else{sim.clear();baseLayout=null}
   selected=null;moveView((SIDE-span())/2,(SIDE-span())/2);snapshot();draw();
 }
@@ -181,22 +227,55 @@ $('clear').onclick=()=>fresh(false);$('random').onclick=()=>fresh(true);
 function changeSpeed(up){speed=bound(up?speed*10:speed/10,1,100);due=performance.now()+160/speed;draw()}
 $('slower').onclick=()=>changeSpeed(false);$('faster').onclick=()=>changeSpeed(true);
 
-// ---------- rules and colors ----------
-const FLAGS=['race','resources','migration','forgiveness'];
+// ---------- rules ----------
 for(const id of FLAGS)$(id).onchange=e=>{
   sim[id]=e.target.checked;
   if(id==='resources'&&sim.resources)for(let i=0;i<AREA;i++)if(sim.board[i])sim.ready[i]=0;
   draw();
 };
+// Varied land changes the ground under the current game and under its starting position.
+function applyLand(seed){
+  const pristine=baseline.food.every((f,i)=>f===baseline.cap[i]);
+  sim.setLand(seed);
+  baseline.cap=sim.cap.slice();baseline.landSeed=sim.landSeed;
+  for(let i=0;i<AREA;i++)baseline.food[i]=pristine?sim.cap[i]:Math.min(baseline.food[i],sim.cap[i]);
+  baseLayout=null;$('land').checked=sim.landSeed!==null;resetTrace();
+}
+$('land').onchange=e=>{applyLand(e.target.checked?Math.floor(Math.random()*4294967296):null);draw()};
 $('soil').onchange=draw;
+
+// ---------- cultures ----------
 const copyTraits=()=>JSON.parse(JSON.stringify(sim.traits));
-for(const c of [1,2])for(const k of ['min','max'])for(let n=1;n<=10;n++)$(k+c).add(new Option(String(n),String(n)));
-function showTraits(){for(const c of [1,2]){$('min'+c).value=sim.traits[c].min;$('max'+c).value=sim.traits[c].max;$('raid'+c).checked=sim.traits[c].raid}}
-for(const c of [1,2])for(const k of ['min','max','raid'])$(k+c).onchange=()=>{
+function options(sel,values){for(const v of values)sel.add(new Option(String(v),String(v)))}
+for(const c of IDS){
+  const tr=document.createElement('tr');
+  tr.innerHTML='<th></th><td><input type="checkbox" id="pool'+c+'" checked aria-label="Use '+CULT[c].name+' in Randomize"></td>'+
+    '<td><select id="min'+c+'" aria-label="'+CULT[c].name+' fastest maturity"></select>–<select id="max'+c+'" aria-label="'+CULT[c].name+' slowest maturity"></select> turns</td>'+
+    '<td><select id="belly'+c+'" aria-label="'+CULT[c].name+' belly"></select></td>'+
+    '<td><select id="life'+c+'" aria-label="'+CULT[c].name+' lifespan"></select> turns</td>'+
+    '<td><input type="checkbox" id="raid'+c+'" aria-label="'+CULT[c].name+' can take foreign land"></td><td class="now" id="now'+c+'">—</td>';
+  tr.firstChild.append(marker(c),' '+CULT[c].name);
+  $('cultureRows').append(tr);
+  const r=n=>Array.from({length:n},(_,k)=>k);
+  options($('min'+c),r(10).map(k=>k+1));options($('max'+c),r(10).map(k=>k+1));
+  options($('belly'+c),r(BELLY_MAX+1));options($('life'+c),r(LIFE_MAX/10).map(k=>(k+1)*10));
+  for(const k of ['min','max','belly','life','raid'])$(k+c).onchange=()=>readTraits(c,k);
+  $('pool'+c).onchange=()=>{
+    const next=IDS.filter(k=>$('pool'+k).checked);
+    if(!next.length){$('pool'+c).checked=true;hint('Randomize needs at least one culture.',4000);return}
+    pool=next;
+  };
+}
+function showTraits(){
+  for(const c of IDS){const t=sim.traits[c];$('min'+c).value=t.min;$('max'+c).value=t.max;$('belly'+c).value=t.belly;$('life'+c).value=t.life;$('raid'+c).checked=t.raid}
+  for(const c of IDS)$('pool'+c).checked=pool.includes(c);
+}
+function readTraits(c,k){
   let min=Number($('min'+c).value),max=Number($('max'+c).value);
   if(min>max){if(k==='min')max=min;else min=max}
-  sim.traits[c]={min,max,raid:$('raid'+c).checked};showTraits();
-};
+  sim.traits[c]={min,max,raid:$('raid'+c).checked,belly:Number($('belly'+c).value),life:Number($('life'+c).value)};
+  showTraits();draw();
+}
 
 // ---------- view ----------
 function zoom(delta){
@@ -263,57 +342,62 @@ canvas.onkeydown=e=>{
   if(!d && e.key!==' ' && e.key!=='Enter')return;e.preventDefault();
   if(selected===null)selected=Math.floor(originY+span()/2)*SIDE+Math.floor(originX+span()/2);
   if(d){const x=bound(selected%SIDE+d[0],0,SIDE-1),y=bound(Math.floor(selected/SIDE)+d[1],0,SIDE-1);selected=y*SIDE+x;moveView(Math.min(x,Math.max(originX,x-span()+1)),Math.min(y,Math.max(originY,y-span()+1)))}
-  else if(['0','1','2'].includes(tool)){pause();if(sim.paint(selected,Number(tool))){baseLayout=null;snapshot()}}
+  else if(tool!=='inspect'){pause();if(sim.paint(selected,Number(tool))){baseLayout=null;snapshot()}}
   draw();
 };
 
 // ---------- shareable links ----------
-// #f=1111&t=3-6-1.3-6-1&s=<race seed> plus either l=<layout seed>&lt=<traits at layout time>
-// or b=<run-length encoded starting cells with their maturity clocks>.
-const encodeTraits=t=>[1,2].map(c=>t[c].min+'-'+t[c].max+'-'+(t[c].raid?1:0)).join('.');
+// #f=<8 rule flags>&t=<culture settings>&s=<race seed>[&g=<land seed>] plus either
+// l=<layout seed>&lt=<settings at layout time>&p=<Randomize cultures>, or b=<run-length encoded cells>.
+const encodeTraits=t=>IDS.map(c=>[t[c].min,t[c].max,t[c].raid?1:0,t[c].belly,t[c].life].join('-')).join('.');
 function decodeTraits(text){
   const parts=String(text).split('.').map(p=>p.split('-').map(Number));
-  if(parts.length!==2||parts.some(p=>p.length!==3||p[0]<1||p[1]>10||p[0]>p[1]||!p.every(Number.isInteger)))throw new Error('traits');
-  return {1:{min:parts[0][0],max:parts[0][1],raid:!!parts[0][2]},2:{min:parts[1][0],max:parts[1][1],raid:!!parts[1][2]}};
+  if(parts.length!==5||parts.some(p=>p.length!==5||!p.every(Number.isInteger)||p[0]<1||p[1]>10||p[0]>p[1]||p[3]<0||p[3]>BELLY_MAX||p[4]<10||p[4]>LIFE_MAX))throw new Error('traits');
+  const t={};IDS.forEach((c,k)=>{const p=parts[k];t[c]={min:p[0],max:p[1],raid:!!p[2],belly:p[3],life:p[4]}});return t;
 }
 function encodeBoard(){
   let out='',prev='',run=0;
   const flush=()=>{if(run)out+=(run>1?run:'')+prev};
   for(let i=0;i<AREA;i++){
-    const c=baseline.board[i],k=Math.max(1,Math.min(10,baseline.clocks[i]));
-    const sym=!c?'.':String.fromCharCode((c===1?97:65)+k-1);
+    const c=baseline.board[i],sym=!c?'.':CULT[c].key+String.fromCharCode(96+bound(baseline.clocks[i],1,10));
     if(sym===prev)run++;else{flush();prev=sym;run=1}
   }
   flush();return out;
 }
 function decodeBoard(text){
-  const cells=[];let i=0;
-  for(const m of String(text).matchAll(/(\d*)([.a-jA-J])/g)){
+  const cells=[];let i=0,used=0;
+  for(const m of String(text).matchAll(/(\d*)(\.|[RBYGW][a-j])/g)){
+    used+=m[0].length;
     const n=m[1]?Number(m[1]):1,s=m[2];
-    for(let k=0;k<n;k++,i++)if(s!=='.'&&i<AREA)cells.push([i,s<'a'?2:1,s.toLowerCase().charCodeAt(0)-96]);
+    for(let k=0;k<n;k++,i++)if(s!=='.'&&i<AREA)cells.push([i,'RBYGW'.indexOf(s[0])+1,s.charCodeAt(1)-96]);
   }
-  if(i!==AREA)throw new Error('board');
+  if(i!==AREA||used!==String(text).length)throw new Error('board');
   return cells;
 }
 function linkHash(){
   const p=new URLSearchParams();
-  p.set('f',FLAGS.map(f=>sim[f]?1:0).join(''));p.set('t',encodeTraits(sim.traits));p.set('s',String(baseline.seed));
-  if(baseLayout){p.set('l',String(baseLayout.layout));p.set('lt',encodeTraits(baseLayout.traits))}
+  p.set('f',FLAGS.map(f=>sim[f]?1:0).join('')+(sim.landSeed!==null?1:0));p.set('t',encodeTraits(sim.traits));p.set('s',String(baseline.seed));
+  if(baseline.landSeed!==null)p.set('g',String(baseline.landSeed));
+  if(baseLayout){p.set('l',String(baseLayout.layout));p.set('lt',encodeTraits(baseLayout.traits));p.set('p',baseLayout.pool.join(''))}
   else p.set('b',encodeBoard());
   return p.toString();
 }
 function applyHash(hash){
   const p=new URLSearchParams(hash.replace(/^#/,''));
   if(!p.has('s')||!(p.has('l')||p.has('b')))return false;
-  const flags=p.get('f')||'1111',traits=decodeTraits(p.get('t')||'3-6-1.3-6-1'),seed=Number(p.get('s'))>>>0;
-  if(!/^[01]{4}$/.test(flags))throw new Error('flags');
+  const flags=p.get('f')||'11110000',traits=decodeTraits(p.get('t')||encodeTraits(sim.traits)),seed=Number(p.get('s'))>>>0;
+  if(!/^[01]{8}$/.test(flags))throw new Error('flags');
+  const cells=p.has('b')?decodeBoard(p.get('b')):null;
+  const used=p.has('p')?[...p.get('p')].map(Number):[1,2];
+  if(!used.length||used.some(c=>!IDS.includes(c)))throw new Error('pool');
   FLAGS.forEach((f,k)=>{sim[f]=flags[k]==='1';$(f).checked=sim[f]});
-  if(p.has('l')){
-    sim.traits=decodeTraits(p.get('lt')||'3-6-1.3-6-1');
-    fresh(true,Number(p.get('l'))>>>0);
+  sim.setLand(flags[7]==='1'?Number(p.get('g'))>>>0:null);$('land').checked=sim.landSeed!==null;
+  if(cells){
+    sim.traits=traits;fresh(false);
+    for(const [i,c,k] of cells){sim.board[i]=c;sim.clocks[i]=sim.gMat[i]=k;sim.gBelly[i]=sim.belly[i]=traits[c].belly}
   }else{
-    const cells=decodeBoard(p.get('b'));fresh(false);
-    for(const [i,c,k] of cells){sim.board[i]=c;sim.clocks[i]=k}
+    sim.traits=decodeTraits(p.get('lt')||encodeTraits(traits));pool=used;
+    fresh(true,Number(p.get('l'))>>>0);
   }
   sim.seed=seed;sim.traits=traits;showTraits();snapshot();draw();
   return true;
@@ -321,9 +405,10 @@ function applyHash(hash){
 $('share').onclick=async()=>{
   const hash=linkHash(),url=location.href.split('#')[0]+'#'+hash;
   try{history.replaceState(null,'','#'+hash)}catch(e){}
-  const soilNote=baseline.food.every(f=>f===CAPACITY)&&!baseline.visits.some(Boolean)?'':' Soil history is not included.';
-  try{await navigator.clipboard.writeText(url);hint('Link copied: it opens this starting position, race, rules and colors.'+soilNote,6000)}
-  catch(e){hint('Link is in the address bar: copy it from there.'+soilNote,6000)}
+  const pristine=baseline.food.every((f,i)=>f===baseline.cap[i])&&!baseline.visits.some(Boolean)&&!baseline.age.some(Boolean);
+  const note=pristine?'':' Soil history and ages are not included.';
+  try{await navigator.clipboard.writeText(url);hint('Link copied: it opens this starting position, race, land, rules and cultures.'+note,6000)}
+  catch(e){hint('Link is in the address bar: copy it from there.'+note,6000)}
 };
 
 window.addEventListener('resize',()=>{chartsDirty=true;draw()});window.addEventListener('pagehide',pause);
