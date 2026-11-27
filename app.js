@@ -434,7 +434,7 @@ function paintTo(pt){
   const [x,y]=pt,[a,b]=drag.last||pt,n=Math.max(1,Math.abs(x-a),Math.abs(y-b));
   for(let t=1;t<=n;t++){
     selected=Math.round(a+(x-a)*t/n)+SIDE*Math.round(b+(y-b)*t/n);
-    if(sim.paint(selected,Number(tool))) drag.changed=true;
+    if(sim.paint(selected,Number(tool))){drag.changed=true;if(tool!=='0'&&sim.resources&&!sim.food[selected])drag.hungry=true}
   }
   drag.last=pt;draw();
 }
@@ -457,6 +457,7 @@ canvas.onpointermove=e=>{
 canvas.onlostpointercapture=e=>{
   if(!drag||drag.id!==e.pointerId)return;
   if(drag.changed){baseLayout=null;snapshot()}
+  if(drag.hungry)hint('Placed on land with no food: those cells will move or die next turn'+(sim.bellyOn?' unless their belly carries them.':'.'),5000);
   canvas.style.cursor='';drag=null;draw();
 };
 canvas.onkeydown=e=>{

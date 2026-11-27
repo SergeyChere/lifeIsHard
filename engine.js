@@ -125,19 +125,19 @@ class Colony {
     if (!this.board.some(Boolean)) { for (let k=0;k<AREA*4 && !this.board.some(Boolean);k++) this.paint(this.roll(AREA),pick()); }
     this.layout = layout >>> 0;
   }
-  // A cell leaves (moves, dies or is erased). Exhausting real food starts the rest; a belly-fed
-  // visit to land that was already dead adds no waiting turns.
+  // A cell leaves (moves, dies or is erased). Exhausting real food starts the rest; a stay on land
+  // that was already dead (belly-fed, or a cell placed there by hand) adds no waiting turns.
   leave(i) {
     if (!this.food[i] && this.cap[i]) {
-      if (!this.bellyOn || this.ate[i]) { this.depleted[i]=1; this.ready[i]=this.season+11+this.visits[i]; }
+      if (this.ate[i]) { this.depleted[i]=1; this.ready[i]=this.season+11+this.visits[i]; }
     } else if (this.food[i]) this.ready[i]=0;
     this.ate[i]=0;
   }
   paint(i,c) {
     const old=this.board[i];
-    if(old===c || (this.resources && c && !old && !this.food[i])) return false;
+    if(old===c) return false; // a cell can be placed anywhere; on land without food the rules decide its fate
     if(this.resources && !c) this.leave(i);
-    if(this.resources && c && !old && this.depleted[i]) this.visits[i]++;
+    if(this.resources && c && !old && this.depleted[i] && this.food[i]) this.visits[i]++;
     this.board[i]=c; this.fallow[i]=0;
     if (c) {
       const m=this.mature(c);
