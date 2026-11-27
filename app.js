@@ -249,6 +249,28 @@ for(const el of [$('popChart'),$('foodChart')]){
 }
 $('historyTable').parentElement.ontoggle=renderTable;
 
+// A setting that has no effect while the rule it depends on is off is frozen: shown, kept, not editable.
+const RULE_NEEDS={migration:'resources',forgiveness:'resources',bellyOn:'resources',land:'resources'};
+const CULTURE_NEEDS={belly:()=>sim.resources&&sim.bellyOn,life:()=>sim.aging,raid:()=>sim.race};
+const NEEDS_TEXT={belly:'Turn on Bellies (and Food & soil recovery) to set bellies.',life:'Turn on Old age to set lifespans.',raid:'Turn on Race for space to set raids.'};
+const columnHead={};
+for(const th of document.querySelectorAll('.traits thead th')){
+  const name=th.textContent.trim();
+  if(name.startsWith('Belly'))columnHead.belly=th; else if(name.startsWith('Lifespan'))columnHead.life=th; else if(name.startsWith('Raids'))columnHead.raid=th;
+}
+function freeze(el,frozen,holder,why){
+  if(el.disabled===frozen)return;
+  el.disabled=frozen;holder.classList.toggle('frozen',frozen);
+  if(frozen&&why)el.title=why; else el.removeAttribute('title');
+}
+function syncFrozen(){
+  for(const [id,need] of Object.entries(RULE_NEEDS))freeze($(id),!sim[need],$(id).closest('.rule'),'Turn on Food & soil recovery first.');
+  for(const [key,on] of Object.entries(CULTURE_NEEDS)){
+    const frozen=!on();
+    for(const c of IDS)freeze($(key+c),frozen,$(key+c).closest('td'),NEEDS_TEXT[key]);
+    columnHead[key].classList.toggle('frozen',frozen);
+  }
+}
 function draw(){
   drawBoard();
   if(chartsDirty)drawCharts();
@@ -258,6 +280,7 @@ function draw(){
   $('slower').disabled=speed===1;$('faster').disabled=speed===100;
   $('run').textContent=running?'Pause':'Run';$('status').textContent=seeking?'Seeking…':running?'Running':'Paused';
   if(!seeking) syncTimeline(sim.turn);
+  syncFrozen();
 }
 
 // ---------- playback ----------
