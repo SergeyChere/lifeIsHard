@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#111417"><title>Colony Field</title><link rel="icon" href="data:,"><link rel="stylesheet" href="./style.css"><script defer src="./engine.js"></script><script defer src="./app.js"></script></head>
+<body><main>
+<header><h1>Colony Field</h1><span id="status">Paused</span></header>
+<div class="layout"><section class="field">
+<div class="readings"><span>Turn <b id="turn">0</b></span><span><i class="red"></i> Red <b id="red">0</b></span><span><i class="blue"></i> Blue <b id="blue">0</b></span><span class="dims">200 × 200</span></div>
+<canvas id="board" tabindex="0" aria-label="Colony board. Use arrow keys to move the cursor and Space to use the selected tool."></canvas>
+<p id="detail"></p>
+</section><aside>
+<section><h2>Playback</h2><div class="buttons"><button id="run" class="primary">Run</button><button id="step">Step</button><button id="rewind">Restart</button></div>
+<div class="row"><span>Speed</span><div><button id="slower" aria-label="Slow down tenfold">÷10</button><output id="speed">1×</output><button id="faster" aria-label="Speed up tenfold">×10</button></div></div>
+<div class="row"><span>Zoom</span><div><button id="out" aria-label="Zoom out">−</button><output id="zoom">1×</output><button id="in" aria-label="Zoom in">+</button></div></div></section>
+<section><h2>Board</h2><div class="buttons"><button id="random">Randomize</button><button id="clear">Clear</button><button id="reroll">New race</button></div>
+<div class="tools" role="group" aria-label="Board tools"><button data-tool="1" aria-pressed="true">Red</button><button data-tool="2">Blue</button><button data-tool="0">Erase</button><button data-tool="inspect">Inspect</button><button data-tool="pan">Pan</button></div>
+<p id="hint">Drag to paint red cells.</p></section>
+<section><h2>Rules</h2><label><input type="checkbox" id="race" checked> Race for space</label><label><input type="checkbox" id="resources" checked> Food &amp; soil recovery</label><label><input type="checkbox" id="migration" checked> Migration on exhaustion</label></section>
+<section><h2>Last turn</h2><dl><dt>Contested sites</dt><dd id="contested">0</dd><dt>Friendly replacements</dt><dd id="own">0</dd><dt>Enemy replacements</dt><dd id="enemy">0</dd><dt>Migrations</dt><dd id="moved">0</dd></dl></section>
+</aside></div>
+<details><summary>How the simulation works</summary>
+<p>Draw on the empty board or choose Randomize for a new density and layout. Restart replays your starting position. New race keeps that position and changes the random choices. Editing a running board pauses it and sets a new starting position.</p>
+<p>Each cell sees its eight neighbors. Four or more cause overcrowding. Otherwise the local majority, counting the cell itself, determines its color. Ties preserve the current color. Mature cells try to place two daughters on safe neighboring sites, preferring opposite directions. Cells mature in 3–6 turns.</p>
+<p>With racing on, a shuffled order decides competing claims. With racing off, competing claims wait and only empty sites can be settled. With food enabled, allies protect each other from replacement.</p>
+<p>Each site holds up to 10 food shared by both colors. A surviving cell eats one per turn. On exhaustion, migration favors safe vacant land, then the richest available site. With racing on it can also claim enemy land. An exhausted cell that cannot migrate dies.</p>
+<p>Empty land with food can be settled immediately. Completely depleted land rests for 10 full turns, then regrows one food per empty turn. Every subsequent resettlement of previously depleted land adds one turn to its next exhaustion delay. Inspect any site to see its food and history.</p></details>
+</main></body></html>
