@@ -95,7 +95,7 @@ function drawBoard(){
 function describe(s){
   const c=sim.board[s],parts=['Site ('+(s%SIDE+1)+', '+(Math.floor(s/SIDE)+1)+')'];
   if(c){
-    parts.push(CULT[c].name,'Age '+sim.age[s]+(sim.aging?'/'+sim.traits[c].life:''));
+    parts.push(CULT[c].name,'Age '+sim.age[s]+(sim.aging?'/'+sim.lifespan(c,sim.gMat[s]):''));
     if(sim.bellyOn)parts.push('Belly '+sim.belly[s]+'/'+sim.bellyCap(s));
     if(sim.selection)parts.push('Maturity gene '+sim.gMat[s]);
   }else parts.push('Empty');

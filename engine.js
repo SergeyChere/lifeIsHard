@@ -6,6 +6,7 @@ const CULTURES = 5;    // 1 red, 2 blue, 3 yellow, 4 green, 5 white
 const STRIDE = 8;      // per-site slot width in neighbor tallies (index = color)
 const MUTATION = 0.2;  // chance per gene that a daughter differs from its parent by one step
 const BELLY_MAX = 6, LIFE_MAX = 200;
+const UPKEEP = 3;      // a belly costs one extra food per turn for every 3 units it can hold, even when full
 
 const neighbors = [], axes = [];
 for (let i = 0; i < AREA; i++) {
@@ -81,6 +82,9 @@ class Colony {
     return Math.min(hi, Math.max(lo, v + (this.roll(2) ? 1 : -1)));
   }
   bellyCap(i) { return this.selection ? this.gBelly[i] : this.traits[this.board[i]].belly; }
+  // Slow developers live longer: lifespan scales with the cell's own maturity, relative to the
+  // middle of its culture's range (a cell maturing at the middle lives exactly the set lifespan).
+  lifespan(c, mat) { const t=this.traits[c]; return Math.max(1, Math.round(t.life*mat*2/(t.min+t.max))); }
   snapshot() {
     const s = {seed:this.seed, season:this.season, turn:this.turn, landSeed:this.landSeed};
     for (const k of SITE_ARRAYS) s[k]=this[k].slice();
@@ -195,18 +199,24 @@ class Colony {
       }
       this.fallow[i]=0;
       let c=outcome(this.board[i],old,i*STRIDE);
-      if(c && this.aging && this.age[i]+1>=this.traits[c].life){ c=0; this.stats.aged++; }
+      if(c && this.aging && this.age[i]+1>=this.lifespan(c,this.gMat[i])){ c=0; this.stats.aged++; }
       if(c){
         next[i]=c; clocks[i]=Math.max(0,this.clocks[i]-1);
         age[i]=Math.min(65535,this.age[i]+1); gMat[i]=this.gMat[i]; gBelly[i]=this.gBelly[i]; belly[i]=this.belly[i]; ate[i]=this.ate[i];
         if(this.resources){
           const cap=this.selection?gBelly[i]:this.traits[c].belly;
           if(belly[i]>cap) belly[i]=cap;
-          if(this.food[i]){
-            this.food[i]--; ate[i]=1;
-            if(this.bellyOn && belly[i]<cap && this.food[i]){ this.food[i]--; belly[i]++; } // storing a reserve costs food
-          } else if(this.bellyOn && belly[i]) belly[i]--;
-          else starved[i]=1; // nothing to eat this turn
+          if(!this.bellyOn){
+            if(this.food[i]){ this.food[i]--; ate[i]=1; } else starved[i]=1;
+          } else {
+            // daily need: 1 to live plus the belly's upkeep, from the soil first, then from the reserve
+            let need=1+Math.floor(cap/UPKEEP);
+            const fromSoil=Math.min(need,this.food[i]); this.food[i]-=fromSoil; need-=fromSoil;
+            const fromBelly=Math.min(need,belly[i]); belly[i]-=fromBelly;
+            if(fromSoil) ate[i]=1;
+            if(!fromSoil && !fromBelly) starved[i]=1; // nothing to eat this turn
+            if(belly[i]<cap && this.food[i]){ this.food[i]--; belly[i]++; } // storing a reserve costs food
+          }
         }
       } else if(this.resources) this.leave(i);
     }
