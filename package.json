@@ -1,0 +1,16 @@
+{
+  "name": "colony-field",
+  "private": true,
+  "description": "Colony Field: a cellular colony simulator. The site itself needs no install; this file only runs the tests.",
+  "scripts": {
+    "test": "node --test \"tests/*.test.cjs\"",
+    "test:ui": "node --test \"tests/ui/*.test.cjs\"",
+    "test:all": "node --test \"tests/*.test.cjs\" \"tests/ui/*.test.cjs\""
+  },
+  "devDependencies": {
+    "playwright": "^1.49.0"
+  },
+  "engines": {
+    "node": ">=21"
+  }
+}

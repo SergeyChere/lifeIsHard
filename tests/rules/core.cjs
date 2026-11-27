@@ -1,0 +1,156 @@
+// Core rules: majority, crowding, maturity, race, food, soil memory, migration, randomize.
+// Run through tests/engine.test.cjs.
+module.exports = (env) => {
+const ok = env.ok;
+const fs = require('fs'), vm = require('vm');
+const ctx = {Math, Uint8Array, Uint16Array, Uint32Array, Float32Array, console};
+vm.createContext(ctx);
+vm.runInContext(fs.readFileSync(env.engine, 'utf8') + ';this.Colony=Colony;this.SIDE=SIDE;this.AREA=AREA;this.outcome2=(c,r,b)=>{const t=new Uint8Array(8);t[1]=r;t[2]=b;return outcome(c,t,0)};', ctx);
+const {Colony, SIDE, AREA} = ctx, outcome = ctx.outcome2;
+const id = (x, y) => y * SIDE + x;
+const fresh = (o = {}) => { const s = new Colony(); Object.assign(s, o); return s; };
+const pop = s => s.board.reduce((a, v) => a + (v ? 1 : 0), 0);
+
+// 1. outcome
+ok(outcome(1, 4, 0) === 0 && outcome(2, 2, 2) === 0, 'four or more neighbours -> death');
+ok(outcome(1, 0, 1) === 1, 'tie keeps colour (red, 0R 1B)');
+ok(outcome(1, 0, 2) === 2, 'local majority incl. self flips red->blue (0R 2B)');
+ok(outcome(2, 1, 0) === 2 && outcome(2, 2, 0) === 1, 'blue: tie keeps, majority flips');
+
+// 2. maturity 3..6 and division, incl. at edge/corner
+{
+  const s = fresh(); s.resources = false;
+  const clocks = new Set();
+  for (let k = 0; k < 500; k++) { s.clear(); s.paint(id(100,100), 1); clocks.add(s.clocks[id(100,100)]); }
+  ok([...clocks].sort().join() === '3,4,5,6', 'maturity clocks are 3..6');
+  for (const [x, y] of [[0,0],[199,0],[0,199],[199,199],[0,100],[100,0]]) {
+    const t = fresh(); t.resources = false; t.paint(id(x,y),1); t.clocks[id(x,y)] = 1;
+    t.step();
+    ok(pop(t) === 2 && !t.board[id(x,y)], `corner/edge (${x},${y}) cell divides into two daughters`);
+  }
+  const m = fresh(); m.resources = false; m.paint(id(50,50),2); m.clocks[id(50,50)] = 1; m.step();
+  const ds = [...m.board.keys()].filter(i => m.board[i]);
+  const [a, b] = ds.map(i => [i % SIDE, Math.floor(i / SIDE)]);
+  ok(ds.length === 2 && a[0] + b[0] === 100 && a[1] + b[1] === 100, 'centre cell uses an opposite pair');
+}
+
+// 3. race off: contested claims wait, only empty land is used
+{
+  let waited = 0, total = 0;
+  for (let k = 0; k < 200; k++) {
+    const s = fresh(); s.resources = false; s.race = false;
+    // two cells two apart horizontally: their opposite axes overlap at the middle cell
+    s.paint(id(100,100),1); s.paint(id(102,100),2); s.clocks[id(100,100)] = s.clocks[id(102,100)] = 1;
+    s.step(); total++;
+    if (s.stats.contested && s.board[id(100,100)] && s.board[id(102,100)]) waited++;
+    if (s.stats.enemy || s.stats.own) { ok(false, 'race off replaced a cell'); break; }
+  }
+  ok(true, `race off: no replacements; contested pairs waited in ${waited}/${total} runs`);
+  // determinism of no-race when everything waits
+}
+
+// 4. race on + resources: allies protected, enemies replaceable
+{
+  let enemy = 0, own = 0;
+  for (let k = 0; k < 300; k++) {
+    const s = fresh(); s.randomize(); s.race = true; s.resources = true;
+    for (let t = 0; t < 5; t++) { s.step(); enemy += s.stats.enemy; own += s.stats.own; }
+  }
+  ok(own === 0, `resources on: no friendly replacements (enemy=${enemy})`);
+  let own2 = 0;
+  for (let k = 0; k < 50; k++) { const s = fresh(); s.randomize(); s.resources = false; s.race = true; for (let t = 0; t < 5; t++) { s.step(); own2 += s.stats.own; } }
+  ok(own2 > 0, `resources off + race: friendly replacement can happen (${own2})`);
+}
+
+// 5. food: shared, cap 10, -1 per turn; leaving with food>=1 = immediately settleable
+{
+  const s = fresh(); s.migration = false;
+  const i = id(100,100); s.paint(i,1); s.clocks[i] = 200;
+  ok(s.food[i] === 10, 'food starts at 10');
+  s.step(); ok(s.food[i] === 9, 'eats 1 per turn');
+  for (let t = 0; t < 4; t++) s.step();
+  ok(s.food[i] === 5 && s.board[i] === 1, 'after 5 turns food 5');
+  s.paint(i,0); ok(s.ready[i] === 0 && !s.depleted[i], 'erased with food left -> no rest');
+  s.paint(i,2); ok(s.board[i] === 2, 'other colour can settle immediately (shared food)');
+  ok(s.food[i] === 5, 'food belongs to site, shared between colours');
+}
+
+// 6. depletion, rest 10 turns, regrow 1/turn, delay grows 10,11,12, history kept across colours
+{
+  const s = fresh(); s.migration = false;
+  const i = id(100,100); s.paint(i,1); s.clocks[i] = 250;
+  let t = 0; while (s.board[i]) { s.step(); t++; }
+  ok(t === 10 && s.food[i] === 0 && s.depleted[i], `migration off: exhausted cell dies in place after ${t} turns`);
+  const restTurns = () => { let n = 0; while (s.food[s_i] === 0) { s.step(); n++; if (n > 100) break; } return n - 1; };
+  const s_i = i;
+  let rest = restTurns();
+  ok(rest === 10, `fully depleted site rests 10 full turns (got ${rest})`);
+  s.step(); ok(s.food[i] === 2, 'then regrows 1 per turn');
+  for (let k = 0; k < 20; k++) s.step(); ok(s.food[i] === 10, 'regrowth stops at cap 10');
+  // resettle with other colour -> visits 1, next delay 11
+  s.paint(i,2); s.clocks[i] = 250; ok(s.visits[i] === 1, 'resettling depleted land counts a return');
+  while (s.board[i]) s.step();
+  rest = restTurns(); ok(rest === 11, `second exhaustion rests 11 (got ${rest}), history kept across colour change`);
+  while (s.food[i] < 10) s.step();
+  s.paint(i,1); s.clocks[i] = 250; while (s.board[i]) s.step();
+  rest = restTurns(); ok(rest === 12, `third exhaustion rests 12 (got ${rest})`);
+}
+
+// 7. partial-food site is never put to rest
+{
+  const s = fresh(); s.migration = false; const i = id(10,10);
+  s.paint(i,1); s.clocks[i]=250; s.step(); s.step(); s.paint(i,0);
+  ok(!s.depleted[i], 'site left with food is not marked depleted');
+}
+
+// 8. migration on: exhausted cell moves to a safe neighbour, prefers vacant/richer
+{
+  const s = fresh(); s.migration = true; const i = id(100,100);
+  s.paint(i,1); s.clocks[i]=250; s.food[i] = 1;
+  s.food.fill(3); s.food[i] = 1; s.food[id(101,100)] = 9;
+  s.step();
+  ok(!s.board[i] && s.board[id(101,100)] === 1 && s.stats.moved === 1, 'migrates to richest vacant neighbour');
+  const m = fresh(); m.migration = false; m.paint(i,1); m.clocks[i]=250; m.food[i]=1; m.step();
+  ok(pop(m) === 0 && m.stats.moved === 0, 'migration off: no move, cell dies');
+  // migration with race on can claim enemy land when no vacant land is safe
+  let enemyMove = 0;
+  for (let k = 0; k < 50; k++) {
+    const e = fresh(); e.race = true; e.migration = true;
+    e.paint(i,1); e.clocks[i]=250; e.food[i]=1;
+    // fill every neighbour except one with blue cells? Keep it simple: one blue neighbour, others depleted
+    for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]) { e.food[id(100+dx,100+dy)] = 0; e.ready[id(100+dx,100+dy)] = 1000; }
+    e.food[id(101,100)] = 5; e.paint(id(101,100),2); e.clocks[id(101,100)] = 250;
+    e.step(); if (e.board[id(101,100)] === 1) enemyMove++;
+  }
+  ok(enemyMove > 0, `race on: exhausted cell can migrate onto enemy land (${enemyMove}/50)`);
+  let noRace = 0;
+  for (let k = 0; k < 50; k++) {
+    const e = fresh(); e.race = false; e.migration = true;
+    e.paint(i,1); e.clocks[i]=250; e.food[i]=1;
+    for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]) { e.food[id(100+dx,100+dy)] = 0; e.ready[id(100+dx,100+dy)] = 1000; }
+    e.food[id(101,100)] = 5; e.paint(id(101,100),2); e.clocks[id(101,100)] = 250;
+    e.step(); if (e.board[id(101,100)] === 1) noRace++;
+  }
+  ok(noRace === 0, 'race off: migrant never takes enemy land');
+}
+
+// 9. randomize: varies density + layout, not empty
+{
+  const s = fresh(); const pops = new Set(), first = new Set();
+  for (let k = 0; k < 20; k++) { s.randomize(); pops.add(pop(s)); first.add(s.board.indexOf(1) + ':' + s.board.indexOf(2)); }
+  ok(pops.size > 15 && first.size > 15 && Math.min(...pops) >= 1, `randomize varies density (${Math.min(...pops)}..${Math.max(...pops)})`);
+}
+
+// 10. restart determinism + new race differs
+{
+  const s = fresh(); s.randomize(); s.turn = 0; const base = s.snapshot();
+  for (let t = 0; t < 30; t++) s.step(); const a = s.board.join('');
+  s.restore(base); for (let t = 0; t < 30; t++) s.step(); const b = s.board.join('');
+  ok(a === b, 'restart reproduces the same run');
+  base.seed = (base.seed + 12345) >>> 0; s.restore(base); for (let t = 0; t < 30; t++) s.step();
+  ok(s.board.join('') !== a, 'new race (different seed) diverges');
+}
+
+// 11. step count = one turn
+{ const s = fresh(); s.randomize(); s.step(); ok(s.turn === 1, 'step advances exactly one turn'); }
+};

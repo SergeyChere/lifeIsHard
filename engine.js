@@ -142,8 +142,8 @@ class Colony {
     if (c) {
       const m=this.mature(c);
       this.clocks[i]=this.gMat[i]=m; this.gBelly[i]=this.traits[c].belly; this.belly[i]=this.gBelly[i];
-      this.age[i]=0; if (old) this.ate[i]=0;
-    } else this.clocks[i]=this.belly[i]=this.age[i]=this.gMat[i]=this.gBelly[i]=0;
+      this.age[i]=0; this.ate[i]=0;
+    } else this.clocks[i]=this.belly[i]=this.age[i]=this.gMat[i]=this.gBelly[i]=this.ate[i]=0;
     return true;
   }
   // Can a cell of culture c with this belly settle site i? Dead soil only with a belly reserve.
@@ -255,7 +255,7 @@ class Colony {
       }
       if(move)this.stats.moved++;
       if(this.resources)this.leave(i);
-      next[i]=clocks[i]=belly[i]=age[i]=gMat[i]=gBelly[i]=0;
+      next[i]=clocks[i]=belly[i]=age[i]=gMat[i]=gBelly[i]=ate[i]=0;
     }
     // A hungry cell that stayed dies: always without bellies, otherwise only if it found nothing to eat.
     for(const i of hungry) if(next[i] && (!this.bellyOn || starved[i])){
