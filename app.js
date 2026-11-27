@@ -1,5 +1,6 @@
 'use strict';
-const sim=new Colony();
+let sim=new Colony();
+const timeline=new TurnHistory();
 const $=id=>document.getElementById(id);
 const canvas=$('board'), ctx=canvas.getContext('2d');
 const soil=document.createElement('canvas'); soil.width=soil.height=SIDE;
@@ -13,7 +14,8 @@ const INK={food:'#b7a99a',grid:'#262d29',text:'#acb9b2',surface:'#111417'};
 const DEFAULT_HINT='Scroll to zoom, right-drag to move the view.';
 const tips={'0':'Drag to erase cells.',inspect:'Click a site to follow its food supply.'};
 for(const c of IDS)tips[c]='Drag to paint '+CULT[c].name.toLowerCase()+' cells.';
-const FLAGS=['race','resources','migration','forgiveness','bellyOn','aging','selection'];
+const FLAGS=RULE_FLAGS;
+let seekVersion=0, seeking=false;
 let originX=0,originY=0,zoomIndex=0, tool='1', selected=null, drag=null, wheel=0;
 let baseline, baseLayout=null, trace=[], hover=null, chartsDirty=true, tableTime=0;
 let running=false, speed=1, frame=0, due=0, hintTimer=0, pool=[1,2,3,4,5];
@@ -51,9 +53,60 @@ function sample(){
 }
 function resetTrace(){trace=[sample()];hover=null;chartsDirty=true}
 function advance(){
-  sim.step();trace.push(sample());
-  if(trace.length>20000){const last=trace.length-1;trace=trace.filter((_,k)=>k%2===0||k===last)}
+  const replay = sim.turn < timeline.last;
+  timeline.advance(sim);
+  if (replay) {
+    if (timeline.decisions.has(sim.turn)) showRules();
+  } else {
+    trace.push(sample());
+    if(trace.length>20000){const last=trace.length-1;trace=trace.filter((_,k)=>k%2===0||k===last);hover=null}
+  }
   chartsDirty=true;
+}
+
+function editHistory(event) {
+  timeline.edit(sim, event);
+  while (trace.length && trace.at(-1)[0] >= sim.turn) trace.pop();
+  trace.push(sample());
+  hover=null; chartsDirty=true;
+}
+
+function showRules() {
+  for (const key of FLAGS) $(key).checked=sim[key];
+  $('land').checked=sim.landSeed!==null;
+  showTraits();
+}
+
+const nextFrame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+$('historyTurn').oninput=async e=>{
+  const target=Number(e.target.value), version=++seekVersion;
+  pause();
+  seeking=true;
+  syncTimeline(target);
+  $('run').textContent='Run'; $('status').textContent='Seeking…';
+  await nextFrame();
+  if (version!==seekVersion) return;
+  try {
+    const restored=await timeline.seek(target,nextFrame,()=>version!==seekVersion);
+    if (version!==seekVersion || !restored) return;
+    sim=restored;
+    showRules();
+  } finally {
+    if (version===seekVersion) { seeking=false; chartsDirty=true; draw(); }
+  }
+};
+
+function syncTimeline(turn) {
+  const slider=$('historyTurn');
+  slider.max=timeline.last;
+  slider.value=turn;
+  slider.disabled=timeline.last===0;
+  slider.setAttribute('aria-valuetext','Turn '+turn+' of '+timeline.last);
+  $('historyPosition').textContent=turn+' / '+timeline.last;
+  const mb=n=>(n/1048576).toFixed(1);
+  $('historyMemory').textContent='Saved moments: '+timeline.points.length+' · '+mb(timeline.bytes)+' MB of '+mb(timeline.budget)+' MB · one every '+timeline.stride+' turns';
+  document.querySelector('aside').inert=seeking;
+  document.querySelector('.cultures').inert=seeking;
 }
 
 // ---------- board ----------
@@ -149,6 +202,11 @@ function plot(el,series,yMax,fmt){
   if(over>0)for(const l of labels)l.y-=over;
   c.textAlign='left';c.textBaseline='middle';c.fillStyle=INK.text;
   for(const l of labels)c.fillText((l.s.name?l.s.name+' ':'')+fmt(last[l.s.col]),X(last[0])+8,l.y);
+  if(sim.turn<timeline.last){
+    const x=Math.round(X(sim.turn))+.5;
+    c.strokeStyle='#d2f6a8';c.lineWidth=1;c.setLineDash([4,3]);
+    c.beginPath();c.moveTo(x,T);c.lineTo(x,T+ph);c.stroke();c.setLineDash([]);
+  }
   if(hover!==null){
     const p=trace[hover],x=Math.round(X(p[0]))+.5;
     c.strokeStyle=INK.text;c.lineWidth=1;c.beginPath();c.moveTo(x,T);c.lineTo(x,T+ph);c.stroke();
@@ -198,7 +256,8 @@ function draw(){
   $('speed').textContent=speed+'×';$('zoom').textContent=zoomLevels[zoomIndex]+'×';
   $('in').disabled=zoomIndex===zoomLevels.length-1;$('out').disabled=zoomIndex===0;
   $('slower').disabled=speed===1;$('faster').disabled=speed===100;
-  $('run').textContent=running?'Pause':'Run';$('status').textContent=running?'Running':'Paused';
+  $('run').textContent=running?'Pause':'Run';$('status').textContent=seeking?'Seeking…':running?'Running':'Paused';
+  if(!seeking) syncTimeline(sim.turn);
 }
 
 // ---------- playback ----------
@@ -213,8 +272,13 @@ function animate(now){
 }
 $('run').onclick=()=>{if(running)pause();else{running=true;due=performance.now()+160/speed;frame=requestAnimationFrame(animate)}draw()};
 $('step').onclick=()=>{pause();advance();draw()};
-function snapshot(){sim.turn=0;sim.resetStats();baseline=sim.snapshot();resetTrace()}
-function restart(){pause();sim.restore(baseline);resetTrace();draw()}
+function snapshot(){sim.turn=0;sim.resetStats();baseline=sim.snapshot();timeline.reset(sim);resetTrace()}
+function restart(){
+  pause();
+  const start=startingPosition();
+  if(start!==baseline)baseLayout=null;
+  baseline=start;sim.restore(start);timeline.reset(sim);resetTrace();showRules();draw();
+}
 $('rewind').onclick=restart;
 $('reroll').onclick=()=>{baseline.seed=Math.floor(Math.random()*4294967296);restart()};
 function fresh(random,layout){
@@ -229,19 +293,31 @@ $('slower').onclick=()=>changeSpeed(false);$('faster').onclick=()=>changeSpeed(t
 
 // ---------- rules ----------
 for(const id of FLAGS)$(id).onchange=e=>{
-  sim[id]=e.target.checked;
-  if(id==='resources'&&sim.resources)for(let i=0;i<AREA;i++)if(sim.board[i])sim.ready[i]=0;
+  editHistory({type:'rule',key:id,value:e.target.checked});
   draw();
 };
-// Varied land changes the ground under the current game and under its starting position.
-function applyLand(seed){
-  const pristine=baseline.food.every((f,i)=>f===baseline.cap[i]);
-  sim.setLand(seed);
-  baseline.cap=sim.cap.slice();baseline.landSeed=sim.landSeed;
-  for(let i=0;i<AREA;i++)baseline.food[i]=pristine?sim.cap[i]:Math.min(baseline.food[i],sim.cap[i]);
-  baseLayout=null;$('land').checked=sim.landSeed!==null;resetTrace();
+// Restart and shared links use terrain edits up to the displayed turn.
+function startingPosition(){
+  let ground=null;
+  for(const [turn,events] of timeline.decisions){
+    if(turn>sim.turn)break;
+    for(const event of events){
+      if(event.type!=='land')continue;
+      if(!ground){
+        ground=new Colony();
+        ground.food=baseline.food.slice();ground.cap=baseline.cap.slice();
+      }
+      const pristine=ground.food.every((f,i)=>f===ground.cap[i]);
+      ground.setLand(event.seed);
+      if(pristine)ground.food.set(ground.cap);
+    }
+  }
+  return ground?{...baseline,food:ground.food,cap:ground.cap,landSeed:ground.landSeed}:baseline;
 }
-$('land').onchange=e=>{applyLand(e.target.checked?Math.floor(Math.random()*4294967296):null);draw()};
+$('land').onchange=e=>{
+  editHistory({type:'land',seed:e.target.checked?Math.floor(Math.random()*4294967296):null});
+  draw();
+};
 $('soil').onchange=draw;
 
 // ---------- cultures ----------
@@ -273,7 +349,7 @@ function showTraits(){
 function readTraits(c,k){
   let min=Number($('min'+c).value),max=Number($('max'+c).value);
   if(min>max){if(k==='min')max=min;else min=max}
-  sim.traits[c]={min,max,raid:$('raid'+c).checked,belly:Number($('belly'+c).value),life:Number($('life'+c).value)};
+  editHistory({type:'traits',culture:c,value:{min,max,raid:$('raid'+c).checked,belly:Number($('belly'+c).value),life:Number($('life'+c).value)}});
   showTraits();draw();
 }
 
@@ -319,7 +395,7 @@ function paintTo(pt){
 canvas.oncontextmenu=e=>e.preventDefault();
 canvas.onmousedown=e=>{if(e.button===1)e.preventDefault()};
 canvas.onpointerdown=e=>{
-  if(drag)return;const pt=position(e);if(!pt)return;
+  if(drag||seeking)return;const pt=position(e);if(!pt)return;
   const pan=e.button===1||e.button===2;
   if(!pan&&e.button!==0)return;
   if(!pan&&tool==='inspect'){selected=pt[1]*SIDE+pt[0];draw();return}
@@ -338,6 +414,7 @@ canvas.onlostpointercapture=e=>{
   canvas.style.cursor='';drag=null;draw();
 };
 canvas.onkeydown=e=>{
+  if(seeking)return;
   const d={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];
   if(!d && e.key!==' ' && e.key!=='Enter')return;e.preventDefault();
   if(selected===null)selected=Math.floor(originY+span()/2)*SIDE+Math.floor(originX+span()/2);
@@ -374,11 +451,11 @@ function decodeBoard(text){
   if(i!==AREA||used!==String(text).length)throw new Error('board');
   return cells;
 }
-function linkHash(){
+function linkHash(start){
   const p=new URLSearchParams();
   p.set('f',FLAGS.map(f=>sim[f]?1:0).join('')+(sim.landSeed!==null?1:0));p.set('t',encodeTraits(sim.traits));p.set('s',String(baseline.seed));
-  if(baseline.landSeed!==null)p.set('g',String(baseline.landSeed));
-  if(baseLayout){p.set('l',String(baseLayout.layout));p.set('lt',encodeTraits(baseLayout.traits));p.set('p',baseLayout.pool.join(''))}
+  if(start.landSeed!==null)p.set('g',String(start.landSeed));
+  if(baseLayout && start===baseline){p.set('l',String(baseLayout.layout));p.set('lt',encodeTraits(baseLayout.traits));p.set('p',baseLayout.pool.join(''))}
   else p.set('b',encodeBoard());
   return p.toString();
 }
@@ -403,9 +480,9 @@ function applyHash(hash){
   return true;
 }
 $('share').onclick=async()=>{
-  const hash=linkHash(),url=location.href.split('#')[0]+'#'+hash;
+  const start=startingPosition(),hash=linkHash(start),url=location.href.split('#')[0]+'#'+hash;
   try{history.replaceState(null,'','#'+hash)}catch(e){}
-  const pristine=baseline.food.every((f,i)=>f===baseline.cap[i])&&!baseline.visits.some(Boolean)&&!baseline.age.some(Boolean);
+  const pristine=start.food.every((f,i)=>f===start.cap[i])&&!start.visits.some(Boolean)&&!start.age.some(Boolean);
   const note=pristine?'':' Soil history and ages are not included.';
   try{await navigator.clipboard.writeText(url);hint('Link copied: it opens this starting position, race, land, rules and cultures.'+note,6000)}
   catch(e){hint('Link is in the address bar: copy it from there.'+note,6000)}

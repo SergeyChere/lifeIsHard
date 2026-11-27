@@ -1,11 +1,17 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#111417"><title>Colony Field</title><link rel="icon" href="data:,"><link rel="stylesheet" href="./style.css"><script defer src="./engine.js"></script><script defer src="./app.js"></script></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#111417"><title>Colony Field</title><link rel="icon" href="data:,"><link rel="stylesheet" href="./style.css"><script defer src="./engine.js"></script><script defer src="./timeline.js"></script><script defer src="./app.js"></script></head>
 <body><main>
 <header><h1>Colony Field</h1><span id="status">Paused</span></header>
 <div class="layout"><section class="field">
 <div class="readings"><span>Turn <b id="turn">0</b></span><span id="counts"></span><span class="dims">200 × 200</span></div>
 <canvas id="board" tabindex="0" aria-label="Colony board. Use arrow keys to move the cursor and Space to use the selected tool."></canvas>
 <p id="detail"></p>
+<div class="timeline">
+<label for="historyTurn">Turn history</label><output id="historyPosition" for="historyTurn">0 / 0</output>
+<input id="historyTurn" type="range" min="0" max="0" value="0" step="1" aria-describedby="historyHint" disabled>
+<small id="historyHint">Drag to revisit a turn. Run or Step replays it. Changing rules in the past starts a new branch.</small>
+<small id="historyMemory"></small>
+</div>
 <section class="charts" aria-label="History charts">
 <div class="chart-head"><h2>Population</h2><div class="legend" id="legend"></div></div>
 <div class="plot"><canvas id="popChart" aria-label="Population of each culture per turn"></canvas><div class="tip" id="popTip" hidden></div></div>
