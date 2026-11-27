@@ -278,7 +278,13 @@ function draw(){
   $('speed').textContent=speed+'×';$('zoom').textContent=zoomLevels[zoomIndex]+'×';
   $('in').disabled=zoomIndex===zoomLevels.length-1;$('out').disabled=zoomIndex===0;
   $('slower').disabled=speed===1;$('faster').disabled=speed===100;
-  $('run').textContent=running?'Pause':'Run';$('status').textContent=seeking?'Seeking…':running?'Running':'Paused';
+  $('run').textContent=running?'Pause':'Run';
+  // Nothing to run on an empty board: Run and Step wait for cells.
+  const alive=sim.board.some(Boolean), why=sim.turn?'All cells have died. Restart, go back in Turn history, or draw new cells.':'Draw cells or press Randomize first.';
+  $('run').disabled=!alive&&!running;$('step').disabled=!alive;
+  for(const id of ['run','step'])if(alive)$(id).removeAttribute('title');else $(id).title=why;
+  $('reroll').disabled=!baseline.board.some(Boolean);
+  $('status').textContent=seeking?'Seeking…':running?'Running':alive?'Paused':sim.turn?'All cells died':'Empty board';
   if(!seeking) syncTimeline(sim.turn);
   syncFrozen();
 }
@@ -288,13 +294,16 @@ function pause(){running=false;cancelAnimationFrame(frame)}
 function animate(now){
   if(!running)return;
   const deadline=performance.now()+11; let changed=false;
-  while(running && now>=due && performance.now()<deadline){advance();changed=true;due+=160/speed}
+  while(running && now>=due && performance.now()<deadline){
+    advance();changed=true;due+=160/speed;
+    if(!sim.board.some(Boolean)){pause();break} // everyone died: stop instead of counting empty turns
+  }
   due=Math.max(due,now-32);
   if(changed) draw();
   frame=requestAnimationFrame(animate);
 }
-$('run').onclick=()=>{if(running)pause();else{running=true;due=performance.now()+160/speed;frame=requestAnimationFrame(animate)}draw()};
-$('step').onclick=()=>{pause();advance();draw()};
+$('run').onclick=()=>{if(running)pause();else{if(!sim.board.some(Boolean))return;running=true;due=performance.now()+160/speed;frame=requestAnimationFrame(animate)}draw()};
+$('step').onclick=()=>{pause();if(sim.board.some(Boolean))advance();draw()};
 function snapshot(){sim.turn=0;sim.resetStats();baseline=sim.snapshot();timeline.reset(sim);resetTrace()}
 function restart(){
   pause();
