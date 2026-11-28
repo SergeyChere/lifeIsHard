@@ -7,8 +7,10 @@ const FORGIVE = 20;    // turns at full food that erase one return from a site's
 const CULTURES = 5;    // 1 red, 2 blue, 3 yellow, 4 green, 5 white
 const STRIDE = 8;      // per-site slot width in neighbor tallies (index = color)
 const MUTATION = 0.2;  // chance per gene that a daughter differs from its parent by one step
-const BELLY_MAX = 6, LIFE_MAX = 200;
-const UPKEEP = 3;      // a belly costs one extra food per turn for every 3 units it can hold, even when full
+// Endurance (code names kept from the old Bellies rule): traits.belly and the gene gBelly hold a culture's endurance
+// in tenths (0..BELLY_MAX = 0.0..0.5); belly holds a cell's reserve in hundredths of a turn (0..RESERVE_CAP = 3 turns).
+const BELLY_MAX = 5, LIFE_MAX = 200;
+const RESERVE_CAP = 300, TURN = 100;
 // Color evolution: every cell carries a hue (0-359 degrees). Daughters inherit it and, half the time,
 // shift it by 3 degrees: three times in four up the wheel, once in four down, so colours travel round it. Cells whose hues differ by less than KIN degrees count as one culture.
 const KIN = 30, HUE_STEP = 3;
@@ -141,7 +143,7 @@ class Colony {
     this.race = this.resources = this.migration = this.forgiveness = true;
     this.bellyOn = this.aging = this.selection = this.hueOn = this.budding = this.gradual = false;
     this.traits = {};
-    for (let c = 1; c <= CULTURES; c++) this.traits[c] = {min:3, max:6, raid:true, belly:2, life:60};
+    for (let c = 1; c <= CULTURES; c++) this.traits[c] = {min:3, max:6, raid:true, belly:2, life:60}; // belly: endurance 0.2
     this.cap = new Uint8Array(AREA).fill(CAPACITY); this.landSeed = null;
     this.clear();
   }
@@ -151,7 +153,7 @@ class Colony {
     this.food = cap.slice(); this.cap = cap;
     this.ready = new Uint32Array(AREA); this.depleted = new Uint8Array(AREA);
     this.visits = new Uint32Array(AREA); this.fallow = new Uint16Array(AREA);
-    this.belly = new Uint8Array(AREA); this.age = new Uint16Array(AREA);
+    this.belly = new Uint16Array(AREA); this.age = new Uint16Array(AREA);
     this.gMat = new Uint8Array(AREA); this.gBelly = new Uint8Array(AREA); this.ate = new Uint8Array(AREA); this.hue = new Uint16Array(AREA);
     this.shape = new Uint8Array(AREA); this.pos = new Uint8Array(AREA); // Gradual culture: origin and worldview
     this.season = this.turn = 0; this.layout = null;
@@ -176,7 +178,7 @@ class Colony {
     if (this.roll(1000) >= MUTATION*1000) return v;
     return Math.min(hi, Math.max(lo, v + (this.roll(2) ? 1 : -1)));
   }
-  bellyCap(i) { return this.selection ? this.gBelly[i] : this.traits[this.board[i]].belly; }
+  endurance(i) { return this.selection ? this.gBelly[i] : this.traits[this.board[i]].belly; } // tenths
   // Slow developers live longer: lifespan scales with the cell's own maturity, relative to the
   // middle of its culture's range (a cell maturing at the middle lives exactly the set lifespan).
   lifespan(c, mat) { const t=this.traits[c]; return Math.max(1, Math.round(t.life*mat*2/(t.min+t.max))); }
@@ -241,14 +243,14 @@ class Colony {
     this.board[i]=c; this.fallow[i]=0;
     if (c) {
       const m=this.mature(c);
-      this.clocks[i]=this.gMat[i]=m; this.gBelly[i]=this.traits[c].belly; this.belly[i]=this.gBelly[i];
+      this.clocks[i]=this.gMat[i]=m; this.gBelly[i]=this.traits[c].belly; this.belly[i]=0; // a reserve is earned by eating
       this.age[i]=0; this.ate[i]=0; this.hue[i]=BASE_HUE[c]; this.shape[i]=c; this.pos[i]=PENT_VERTEX[c];
     } else this.clocks[i]=this.belly[i]=this.age[i]=this.gMat[i]=this.gBelly[i]=this.ate[i]=this.hue[i]=this.shape[i]=this.pos[i]=0;
     return true;
   }
-  // Can a cell of culture c with this belly settle site i? Dead soil only with a belly reserve.
+  // Can a cell of culture c with this reserve settle site i? Dead soil only with a reserve of at least one turn.
   eligible(i,c,board,belly,from) {
-    if (this.resources && !this.food[i] && !(this.bellyOn && belly > 0)) return false;
+    if (this.resources && !this.food[i] && !(this.bellyOn && belly >= TURN)) return false;
     const o = board[i];
     if (!o) return true;
     if (!this.race) return false;
@@ -327,8 +329,7 @@ class Colony {
     const sites=this.buds(i,c,board,cnt,belly);
     if(!pairs.length && !sites.length) return null;
     if(this.resources){
-      const need=this.bellyOn?1+Math.floor((this.selection?this.gBelly[i]:this.traits[c].belly)/UPKEEP):1;
-      const stay=sites.length && (!pairs.length || this.food[i]>=need*this.gMat[i]);
+      const stay=sites.length && (!pairs.length || this.food[i]>=this.gMat[i]); // a cell eats 1 a turn
       if(stay) return [[this.best(sites,a=>this.food[a]+(!board[a]?CAPACITY+1:0))],true];
       return [pairs[this.roll(pairs.length)],false];
     }
@@ -351,7 +352,7 @@ class Colony {
     this.resetStats();
     if(this.resources) this.season++;
     const old=counts(this.board);
-    const next=new Uint8Array(AREA), clocks=new Uint8Array(AREA), belly=new Uint8Array(AREA), age=new Uint16Array(AREA);
+    const next=new Uint8Array(AREA), clocks=new Uint8Array(AREA), belly=new Uint16Array(AREA), age=new Uint16Array(AREA);
     const gMat=new Uint8Array(AREA), gBelly=new Uint8Array(AREA), ate=new Uint8Array(AREA), starved=new Uint8Array(AREA), hue=new Uint16Array(AREA);
     const shape=new Uint8Array(AREA), pos=new Uint8Array(AREA);
     const around=new Uint16Array(8), aroundAt=new Int32Array(8);
@@ -391,19 +392,15 @@ class Colony {
         next[i]=c; hue[i]=h; shape[i]=sh; pos[i]=ps; clocks[i]=Math.max(0,this.clocks[i]-1);
         age[i]=Math.min(65535,this.age[i]+1); gMat[i]=this.gMat[i]; gBelly[i]=this.gBelly[i]; belly[i]=this.belly[i]; ate[i]=this.ate[i];
         if(this.resources){
-          const cap=this.selection?gBelly[i]:this.traits[c].belly;
-          if(belly[i]>cap) belly[i]=cap;
-          if(!this.bellyOn){
-            if(this.food[i]){ this.food[i]--; ate[i]=1; } else starved[i]=1;
-          } else {
-            // daily need: 1 to live plus the belly's upkeep, from the soil first, then from the reserve
-            let need=1+Math.floor(cap/UPKEEP);
-            const fromSoil=Math.min(need,this.food[i]); this.food[i]-=fromSoil; need-=fromSoil;
-            const fromBelly=Math.min(need,belly[i]); belly[i]-=fromBelly;
-            if(fromSoil) ate[i]=1;
-            if(!fromSoil && !fromBelly) starved[i]=1; // nothing to eat this turn
-            if(belly[i]<cap && this.food[i]){ this.food[i]--; belly[i]++; } // storing a reserve costs food
-          }
+          if(this.food[i]){
+            this.food[i]--; ate[i]=1;
+            if(this.bellyOn){
+              // Endurance: each meal adds e x (3 - reserve) / 3 turns: the fuller the reserve, the smaller the gain
+              const e=(this.selection?gBelly[i]:this.traits[c].belly)*10; // hundredths of a turn per meal
+              belly[i]=Math.min(RESERVE_CAP, belly[i]+Math.round(e*(RESERVE_CAP-belly[i])/RESERVE_CAP));
+            }
+          } else if(this.bellyOn && belly[i]>=TURN) belly[i]-=TURN; // a turn lived on the reserve
+          else starved[i]=1;
         }
       } else if(this.resources) this.leave(i);
     }
@@ -440,7 +437,7 @@ class Colony {
         else {
           if(this.selection){ gMat[j]=this.mutate(gMat[i],1,10); gBelly[j]=this.mutate(gBelly[i],0,BELLY_MAX); clocks[j]=gMat[j]; }
           else { clocks[j]=gMat[j]=this.mature(c); gBelly[j]=this.traits[c].belly; }
-          age[j]=0; belly[j]=Math.min(belly[i],this.selection?gBelly[j]:this.traits[c].belly);
+          age[j]=0; belly[j]=belly[i]; // a daughter takes the parent's reserve
           hue[j]=hue[i];
           if(this.hueOn && this.roll(2)===0) hue[j]=(hue[i]+(this.roll(4)?HUE_STEP:360-HUE_STEP))%360; // colour drifts, mostly up the wheel
         }

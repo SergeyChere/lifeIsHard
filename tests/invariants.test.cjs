@@ -42,7 +42,7 @@ function checkLaws(sim, where) {
     if (!sim.hueOn && sim.hue[i] !== BASE_HUE[c] && !sim.everHue) problems.push(`site ${i}: shade ${sim.hue[i]} drifted with Color evolution off`);
     if (sim.gBelly[i] > BELLY_MAX) problems.push(`site ${i}: belly gene ${sim.gBelly[i]}`);
     if (sim.clocks[i] > 10) problems.push(`site ${i}: clock ${sim.clocks[i]}`);
-    if (sim.bellyOn && sim.resources && sim.belly[i] > sim.bellyCap(i)) problems.push(`site ${i}: belly ${sim.belly[i]} over its size`);
+    if (sim.belly[i] > 300) problems.push(`site ${i}: reserve ${sim.belly[i]} over 3 turns`);
     if (sim.aging && sim.age[i] >= sim.lifespan(c, sim.gMat[i])) problems.push(`site ${i}: alive past its lifespan`);
   }
   assert.deepEqual(problems, [], where + '\n  ' + problems.join('\n  '));

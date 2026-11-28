@@ -1,4 +1,4 @@
-// Five cultures, bellies, old age, selection, varied land, cells placed by hand.
+// Five cultures, endurance, old age, selection, varied land, cells placed by hand.
 // Run through tests/engine.test.cjs.
 module.exports = (env) => {
 const ok = env.ok;
@@ -24,24 +24,32 @@ ok(o(4, [1,1,1,1,0]) === 0, 'four neighbours of any cultures: overcrowding');
   ok([...seen].sort().join() === '3,4,5', 'Randomize uses only the chosen cultures');
 }
 
-// belly: survives `belly` turns on dead soil; no extra rest for dead soil it never ate from
+// Endurance: each meal adds e x (3 - reserve) / 3 turns; a turn without food uses one turn of reserve
 {
-  const s = new Colony(); s.bellyOn = true; s.migration = false; const i = id(100,100);
-  s.paint(i,1); s.clocks[i] = 250; s.traits[1].belly = 3; s.belly[i] = 3;
-  s.food[i] = 0; s.ready[i] = 1e6; // dead, resting soil
-  let t = 0; while (s.board[i]) { s.step(); t++; if (t > 20) break; }
-  ok(t === 3, `belly 3 (upkeep 1): needs 2 a turn, lasts 2 turns on dead soil, dies on the 3rd (${t})`);
-  ok(s.ready[i] === 1e6 && s.visits[i] === 0, 'belly-fed stay on dead soil adds no waiting turns');
-  const off = new Colony(); off.migration = false; off.paint(i,1); off.clocks[i] = 250; off.food[i] = 1; off.step();
-  ok(pop(off) === 0, 'belly off: dies as soon as food runs out (original rule)');
+  const s = new Colony(); s.bellyOn = true; s.traits[2].belly = 3; const i = id(50,50);
+  s.paint(i,2); s.clocks[i] = 250;
+  ok(s.belly[i] === 0, 'a painted cell starts with an empty reserve');
+  s.step(); ok(s.food[i] === 9 && s.belly[i] === 30, `endurance 0.3: one meal, one food, +0.30 turns (${s.belly[i]})`);
+  s.step(); ok(s.food[i] === 8 && s.belly[i] === 30 + Math.round(30 * 270 / 300), `the next meal adds less: +0.27 (${s.belly[i]})`);
+  const gains = [];
+  for (let k = 0; k < 6; k++) { const before = s.belly[i]; s.step(); gains.push(s.belly[i] - before); }
+  ok(gains.every((g, k) => !k || g <= gains[k - 1]) && gains[5] < gains[0], `each meal adds no more than the one before (${gains})`);
+  const full = new Colony(); full.bellyOn = true; full.traits[1].belly = 5; full.resources = true;
+  full.paint(i,1); full.clocks[i] = 250; full.belly[i] = 299; full.step();
+  ok(full.belly[i] <= 300, 'the reserve never passes 3 turns');
 }
 {
-  // filling the belly costs extra food
-  const s = new Colony(); s.bellyOn = true; const i = id(50,50);
-  s.paint(i,2); s.clocks[i] = 250; s.belly[i] = 0;
-  s.step(); ok(s.food[i] === 8 && s.belly[i] === 1, 'refilling the belly eats one extra food');
-  s.step(); ok(s.food[i] === 6 && s.belly[i] === 2, 'until the belly is full');
-  s.step(); ok(s.food[i] === 5 && s.belly[i] === 2, 'then 1 food per turn');
+  // the example: one turn of reserve on dead land — it moves on, then dies if it finds no food
+  const s = new Colony(); s.bellyOn = true; s.migration = false; const i = id(100,100);
+  s.paint(i,1); s.clocks[i] = 250; s.belly[i] = 150;
+  s.food[i] = 0; s.ready[i] = 1e6;
+  let t = 0; while (s.board[i]) { s.step(); t++; if (t > 20) break; }
+  ok(t === 2, `1.5 turns of reserve on dead soil: lives 1 turn, starves on the 2nd (${t})`);
+  ok(s.ready[i] === 1e6 && s.visits[i] === 0, 'living on the reserve on dead soil adds no waiting turns');
+  const off = new Colony(); off.migration = false; off.paint(i,1); off.clocks[i] = 250; off.food[i] = 1; off.step();
+  ok(pop(off) === 0, 'Endurance off: dies as soon as food runs out (original rule)');
+  const last = new Colony(); last.bellyOn = true; last.migration = false; last.paint(i,1); last.clocks[i] = 250; last.food[i] = 1; last.step();
+  ok(pop(last) === 1, 'Endurance on: eating the last food is not starving, the cell lives this turn');
 }
 {
   // a cell that exhausts real food still starts the rest period
@@ -51,20 +59,23 @@ ok(o(4, [1,1,1,1,0]) === 0, 'four neighbours of any cultures: overcrowding');
   ok(s.depleted[i] && s.ready[i] > s.season, 'eating the soil empty still makes it rest');
 }
 {
-  // belly lets a cell divide onto dead soil; daughters inherit the reserve
+  // a reserve of a turn lets a cell divide onto dead soil; daughters take the parent's reserve
   let crossed = 0;
   for (let k = 0; k < 30; k++) {
     const s = new Colony(); s.bellyOn = true; const p = id(100,100);
-    s.paint(p,1); s.clocks[p] = 1;
+    s.paint(p,1); s.clocks[p] = 1; s.belly[p] = 120;
     for (const [dx,dy] of N8) { s.food[id(100+dx,100+dy)] = 0; s.ready[id(100+dx,100+dy)] = 1e6; }
     s.step();
     const kids = [...s.board.keys()].filter(i => s.board[i]);
-    if (kids.length === 2 && kids.every(i => s.food[i] === 0 && s.belly[i] >= 1)) crossed++;
+    if (kids.length === 2 && kids.every(i => s.food[i] === 0 && s.belly[i] >= 100)) crossed++;
   }
-  ok(crossed === 30, 'with a belly, daughters can settle dead soil and carry the reserve');
+  ok(crossed === 30, 'with a reserve of a turn, daughters can settle dead soil and carry the reserve');
+  const thin = new Colony(); thin.bellyOn = true; const q = id(100,100); thin.paint(q,1); thin.clocks[q] = 1; thin.belly[q] = 50;
+  for (const [dx,dy] of N8) { thin.food[id(100+dx,100+dy)] = 0; thin.ready[id(100+dx,100+dy)] = 1e6; }
+  thin.step(); ok(thin.board[q] === 1 && pop(thin) === 1, 'less than a turn of reserve: no division onto dead soil');
   const s = new Colony(); const p = id(100,100); s.paint(p,1); s.clocks[p] = 1;
   for (const [dx,dy] of N8) { s.food[id(100+dx,100+dy)] = 0; s.ready[id(100+dx,100+dy)] = 1e6; }
-  s.step(); ok(s.board[p] === 1 && pop(s) === 1, 'belly off: no division onto dead soil');
+  s.step(); ok(s.board[p] === 1 && pop(s) === 1, 'Endurance off: no division onto dead soil');
 }
 
 // old age
@@ -101,14 +112,11 @@ ok(o(4, [1,1,1,1,0]) === 0, 'four neighbours of any cultures: overcrowding');
   for (const m of [2, 8]) { s.clear(); const i = id(20,20); s.paint(i,1); s.gMat[i] = m; s.clocks[i] = 250; let t = 0; while (s.board[i] && t < 300) { s.step(); t++; } ages.push(t); }
   ok(ages[0] === 27 && ages[1] === 107, `fast developer dies at 27, slow one at 107 (${ages})`);
 }
-// belly upkeep: paid every turn even when full
+// no upkeep: a cell eats one food a turn whatever its endurance
 {
-  const s = new Colony(); s.bellyOn = true; s.traits[1].belly = 6; const i = id(30,30);
-  s.paint(i,1); s.clocks[i] = 250;
-  s.step(); ok(s.food[i] === 7 && s.belly[i] === 6, `belly 6 full: eats 1 + upkeep 2 = 3 per turn (food ${s.food[i]})`);
-  s.step(); ok(s.food[i] === 4, `second turn: 3 more food (${s.food[i]})`);
-  const t = new Colony(); t.bellyOn = true; t.traits[1].belly = 2; t.paint(i,1); t.clocks[i] = 250; t.step();
-  ok(t.food[i] === 9, 'belly 2: no upkeep, 1 food per turn when full');
+  const s = new Colony(); s.bellyOn = true; s.traits[1].belly = 5; const i = id(30,30);
+  s.paint(i,1); s.clocks[i] = 250; s.step(); s.step();
+  ok(s.food[i] === 8, `endurance 0.5: still 1 food per turn (food ${s.food[i]})`);
 }
 // selection: genes inherited with mutation
 {

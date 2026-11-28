@@ -126,10 +126,10 @@ $('historyTurn').oninput=async e=>{
 // the run keeps its history up to this turn and goes on from here with the new cells.
 function handOfGod(cells,hungry){
   const placed=cells.filter(([,c])=>c).length,erased=cells.length-placed;
-  const hungryNote=hungry?' Cells on land with no food will move or die next turn'+(sim.bellyOn?' unless their belly carries them.':'.'):'';
+  const hungryNote=hungry?' Cells on land with no food will move or die next turn'+(sim.bellyOn?' unless a reserve carries them.':'.'):'';
   if(sim.turn===0){
     baseLayout=null;snapshot();
-    if(hungry)hint('Placed on land with no food: those cells will move or die next turn'+(sim.bellyOn?' unless their belly carries them.':'.'),5000);
+    if(hungry)hint('Placed on land with no food: those cells will move or die next turn'+(sim.bellyOn?' unless a reserve carries them.':'.'),5000);
     return;
   }
   const branch=sim.turn<timeline.last;
@@ -197,14 +197,14 @@ function drawBoard(){
   $('turn').textContent=sim.turn;
   for(const c of IDS){
     $('n'+c).textContent=n[c];
-    $('now'+c).textContent=n[c]?'Maturity '+(mat[c]/n[c]).toFixed(1)+' · Belly '+(bel[c]/n[c]).toFixed(1)+' · Age '+(ages[c]/n[c]).toFixed(0):'—';
+    $('now'+c).textContent=n[c]?'Maturity '+(mat[c]/n[c]).toFixed(1)+' · Endurance '+(bel[c]/n[c]/10).toFixed(2)+' · Age '+(ages[c]/n[c]).toFixed(0):'—';
   }
 }
 function describe(s){
   const c=sim.board[s],parts=['Site ('+(s%SIDE+1)+', '+(Math.floor(s/SIDE)+1)+')'];
   if(c){
     parts.push(CULT[c].name+(sim.hueOn?' line, shade '+sim.hue[s]+'°':'')+(sim.gradual&&!sim.hueOn&&sim.shape[s]&&sim.shape[s]!==c?' (born '+CULT[sim.shape[s]].name+')':''),'Age '+sim.age[s]+(sim.aging?'/'+sim.lifespan(c,sim.gMat[s]):''));
-    if(sim.bellyOn)parts.push('Belly '+sim.belly[s]+'/'+sim.bellyCap(s));
+    if(sim.bellyOn)parts.push('Reserve '+(sim.belly[s]/100).toFixed(2)+'/3 turns');
     if(sim.selection)parts.push('Maturity gene '+sim.gMat[s]);
   }else parts.push('Empty');
   const resting=sim.resources&&!c&&!sim.food[s]&&sim.cap[s];
@@ -350,11 +350,11 @@ $('historyTable').parentElement.ontoggle=renderTable;
 // A setting that has no effect while the rule it depends on is off is frozen: shown, kept, not editable.
 const RULE_NEEDS={migration:'resources',forgiveness:'resources',bellyOn:'resources',land:'resources'};
 const CULTURE_NEEDS={belly:()=>sim.resources&&sim.bellyOn,life:()=>sim.aging,raid:()=>sim.race};
-const NEEDS_TEXT={belly:'Turn on Bellies (and Food & soil recovery) to set bellies.',life:'Turn on Old age to set lifespans.',raid:'Turn on Race for space to set raids.'};
+const NEEDS_TEXT={belly:'Turn on Endurance (and Food & soil recovery) to set endurance.',life:'Turn on Old age to set lifespans.',raid:'Turn on Race for space to set raids.'};
 const columnHead={};
 for(const th of document.querySelectorAll('.traits thead th')){
   const name=th.textContent.trim();
-  if(name.startsWith('Belly'))columnHead.belly=th; else if(name.startsWith('Lifespan'))columnHead.life=th; else if(name.startsWith('Raids'))columnHead.raid=th;
+  if(name.startsWith('Endurance'))columnHead.belly=th; else if(name.startsWith('Lifespan'))columnHead.life=th; else if(name.startsWith('Raids'))columnHead.raid=th;
 }
 function freeze(el,frozen,holder,why){
   if(el.disabled===frozen)return;
@@ -460,19 +460,19 @@ $('soil').onchange=draw;
 
 // ---------- cultures ----------
 const copyTraits=()=>JSON.parse(JSON.stringify(sim.traits));
-function options(sel,values){for(const v of values)sel.add(new Option(String(v),String(v)))}
+function options(sel,values,label=String){for(const v of values)sel.add(new Option(label(v),String(v)))}
 for(const c of IDS){
   const tr=document.createElement('tr');
   tr.innerHTML='<th></th><td><input type="checkbox" id="pool'+c+'" checked aria-label="Use '+CULT[c].name+' in Randomize"></td>'+
     '<td><select id="min'+c+'" aria-label="'+CULT[c].name+' fastest maturity"></select>–<select id="max'+c+'" aria-label="'+CULT[c].name+' slowest maturity"></select> turns</td>'+
-    '<td><select id="belly'+c+'" aria-label="'+CULT[c].name+' belly"></select></td>'+
+    '<td><select id="belly'+c+'" aria-label="'+CULT[c].name+' endurance"></select></td>'+
     '<td><select id="life'+c+'" aria-label="'+CULT[c].name+' lifespan"></select> turns</td>'+
     '<td><input type="checkbox" id="raid'+c+'" aria-label="'+CULT[c].name+' can take foreign land"></td><td class="now" id="now'+c+'">—</td>';
   tr.firstChild.append(marker(c),' '+CULT[c].name);
   $('cultureRows').append(tr);
   const r=n=>Array.from({length:n},(_,k)=>k);
   options($('min'+c),r(10).map(k=>k+1));options($('max'+c),r(10).map(k=>k+1));
-  options($('belly'+c),r(BELLY_MAX+1));options($('life'+c),r(LIFE_MAX/10).map(k=>(k+1)*10));
+  options($('belly'+c),r(BELLY_MAX+1),v=>(v/10).toFixed(1));options($('life'+c),r(LIFE_MAX/10).map(k=>(k+1)*10));
   for(const k of ['min','max','belly','life','raid'])$(k+c).onchange=()=>readTraits(c,k);
   $('pool'+c).onchange=()=>{
     const next=IDS.filter(k=>$('pool'+k).checked);
@@ -581,8 +581,8 @@ canvas.onkeydown=e=>{
 const encodeTraits=t=>IDS.map(c=>[t[c].min,t[c].max,t[c].raid?1:0,t[c].belly,t[c].life].join('-')).join('.');
 function decodeTraits(text){
   const parts=String(text).split('.').map(p=>p.split('-').map(Number));
-  if(parts.length!==5||parts.some(p=>p.length!==5||!p.every(Number.isInteger)||p[0]<1||p[1]>10||p[0]>p[1]||p[3]<0||p[3]>BELLY_MAX||p[4]<10||p[4]>LIFE_MAX))throw new Error('traits');
-  const t={};IDS.forEach((c,k)=>{const p=parts[k];t[c]={min:p[0],max:p[1],raid:!!p[2],belly:p[3],life:p[4]}});return t;
+  if(parts.length!==5||parts.some(p=>p.length!==5||!p.every(Number.isInteger)||p[0]<1||p[1]>10||p[0]>p[1]||p[3]<0||p[3]>6||p[4]<10||p[4]>LIFE_MAX))throw new Error('traits');
+  const t={};IDS.forEach((c,k)=>{const p=parts[k];t[c]={min:p[0],max:p[1],raid:!!p[2],belly:Math.min(BELLY_MAX,p[3]),life:p[4]}});return t;
 }
 function encodeBoard(){
   let out='',prev='',run=0;
@@ -636,7 +636,7 @@ function applyHash(hash){
   sim.setLand(flags[FLAGS.length]==='1'?Number(p.get('g'))>>>0:null);$('land').checked=sim.landSeed!==null;
   if(cells){
     sim.traits=traits;fresh(false);
-    for(const [i,c,k] of cells){sim.board[i]=c;sim.clocks[i]=sim.gMat[i]=k;sim.gBelly[i]=sim.belly[i]=traits[c].belly}
+    for(const [i,c,k] of cells){sim.board[i]=c;sim.clocks[i]=sim.gMat[i]=k;sim.gBelly[i]=traits[c].belly;sim.belly[i]=0}
   }else{
     sim.traits=decodeTraits(p.get('lt')||encodeTraits(traits));pool=used;
     fresh(true,Number(p.get('l'))>>>0);

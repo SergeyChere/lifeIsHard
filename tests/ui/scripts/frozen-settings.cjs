@@ -15,9 +15,9 @@ module.exports = async (env) => {
     await page.evaluate(t => { const s = document.getElementById('historyTurn'); s.value = t; s.dispatchEvent(new Event('input', { bubbles: true })); }, turn);
     await page.waitForFunction(t => sim.turn === t && document.getElementById('status').textContent !== 'Seeking…', turn, { timeout: 30000 });
   }
-  // defaults: Old age off, Bellies off, Race on
+  // defaults: Old age off, Endurance off, Race on
   ok(await allFrozen('life') && await headFrozen('Lifespan'), 'Old age off: Lifespan frozen');
-  ok(await allFrozen('belly') && await headFrozen('Belly'), 'Bellies off: Belly frozen');
+  ok(await allFrozen('belly') && await headFrozen('Endurance'), 'Endurance off: Endurance column frozen');
   ok(await allOpen('raid') && !(await headFrozen('Raids')), 'Race on: Raids open');
   ok(await allOpen('min') && await allOpen('max') && await allOpen('pool'), 'Matures in and In Randomize never freeze');
   await page.check('#aging');
@@ -26,15 +26,15 @@ module.exports = async (env) => {
   await page.uncheck('#aging');
   ok(await allFrozen('life') && await page.inputValue('#life3') === '120' && await page.evaluate(() => sim.traits[3].life === 120), 'frozen again, value kept (Yellow 120)');
   ok(await page.getAttribute('#life3', 'title') === 'Turn on Old age to set lifespans.', 'a frozen field says what to turn on');
-  await page.check('#bellyOn'); ok(await allOpen('belly'), 'Bellies on: Belly unfrozen');
+  await page.check('#bellyOn'); ok(await allOpen('belly'), 'Endurance on: Endurance column unfrozen');
   await page.uncheck('#race'); ok(await allFrozen('raid') && await headFrozen('Raids'), 'Race off: Raids frozen');
   await page.check('#race'); ok(await allOpen('raid'), 'Race on again: Raids open');
-  // Food off freezes the rules that need it, and Belly with them
+  // Food off freezes the rules that need it, and the Endurance column with them
   await page.uncheck('#resources');
   const rules = await page.evaluate(() => ['migration', 'forgiveness', 'bellyOn', 'land'].map(id => [document.getElementById(id).disabled, document.getElementById(id).closest('.rule').classList.contains('frozen')]));
   ok(rules.every(([d, f]) => d && f), 'Food off: Migration, Soil forgiveness, Bellies and Varied land frozen');
   ok(await page.isChecked('#bellyOn') && await page.isChecked('#migration'), 'their checked state is kept');
-  ok(await allFrozen('belly'), 'Food off freezes Belly even with Bellies on');
+  ok(await allFrozen('belly'), 'Food off freezes the Endurance column even with Endurance on');
   ok(await page.evaluate(() => ['race', 'aging', 'selection', 'resources'].every(id => !document.getElementById(id).disabled)), 'independent rules stay open');
   await page.check('#resources');
   ok(await page.evaluate(() => ['migration', 'forgiveness', 'bellyOn', 'land'].every(id => !document.getElementById(id).disabled)) && await allOpen('belly'), 'Food on: all unfrozen');

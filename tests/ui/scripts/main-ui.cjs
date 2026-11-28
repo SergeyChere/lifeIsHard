@@ -176,8 +176,8 @@ async function run(label, viewport) {
   await page.check('#migration');
   await page.check('#bellyOn'); await page.check('#aging'); await page.check('#selection');
   await ev(() => { sim.clear(); sim.paint(100 * SIDE + 100, 3); snapshot(); draw(); });
-  ok(/Yellow · Age 0\/\d+ · Belly 2\/2 · Maturity gene \d+ · Food 10\/10/.test(await txt('detail')), 'Inspect shows culture, age, belly and gene: ' + await txt('detail'));
-  ok(/Maturity \d\.\d · Belly 2\.0 · Age 0/.test(await txt('now3')) && await txt('now1') === '—', 'Cultures table shows live averages');
+  ok(/Yellow · Age 0\/\d+ · Reserve 0\.00\/3 turns · Maturity gene \d+ · Food 10\/10/.test(await txt('detail')), 'Inspect shows culture, age, reserve and gene: ' + await txt('detail'));
+  ok(/Maturity \d\.\d · Endurance 0\.20 · Age 0/.test(await txt('now3')) && await txt('now1') === '—', 'Cultures table shows live averages');
   await page.uncheck('#bellyOn'); await page.uncheck('#aging'); await page.uncheck('#selection');
 
   // load links in a fresh page and verify exact reproduction
