@@ -18,8 +18,8 @@ const BASE_HUE = [0, 0, 215, 45, 160, 280]; // red, blue, yellow, green; white h
 const hueDist = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
 // The majority rule on hues. hues = the hues of the occupied neighbours. Returns -2 for overcrowding,
 // -1 to keep the cell's own culture, or the index of the neighbour whose culture it adopts.
-function hueOutcome(h, hues, n) {
-  if (n >= 4) return -2;
+function hueOutcome(h, hues, n, crowd = 4) {
+  if (n >= crowd) return -2;
   let own = 1;
   for (let k = 0; k < n; k++) if (hueDist(hues[k], h) < KIN) own++;
   let best = -1, bestCount = 0, tie = false;
@@ -108,14 +108,15 @@ function setSide(n) {
 // cnt[base+k] = neighbors of culture k (the cell itself excluded).
 // Four or more neighbors: death. Otherwise the cell adopts the culture with a strict local
 // majority, counting itself; any tie that involves its own culture (or no clear winner) keeps it.
-function outcome(color, cnt, base) {
+// crowd: neighbours that kill by overcrowding (4; with food on crowding does not kill, see Colony.crowd)
+function outcome(color, cnt, base, crowd = 4) {
   let total = 0, best = 0, winner = 0, tie = false;
   for (let k = 1; k <= CULTURES; k++) {
     const n = cnt[base+k]; total += n;
     const v = n + (k === color ? 1 : 0);
     if (v > best) { best = v; winner = k; tie = false; } else if (v === best && v > 0) tie = true;
   }
-  if (total >= 4) return 0;
+  if (total >= crowd) return 0;
   if (cnt[base+color] + 1 === best || tie) return color;
   return winner;
 }
@@ -178,6 +179,9 @@ class Colony {
     if (this.roll(1000) >= MUTATION*1000) return v;
     return Math.min(hi, Math.max(lo, v + (this.roll(2) ? 1 : -1)));
   }
+  // Overcrowding kills only with food off; with food on a crowded cell lives but cannot reproduce.
+  get crowd() { return this.resources ? 99 : 4; }
+  crowded(i, cnt) { let n = 0; for (let k = 1; k <= CULTURES; k++) n += cnt[i*STRIDE+k]; return n >= 4; }
   endurance(i) { return this.selection ? this.gBelly[i] : this.traits[this.board[i]].belly; } // tenths
   // Slow developers live longer: lifespan scales with the cell's own maturity, relative to the
   // middle of its culture's range (a cell maturing at the middle lives exactly the set lifespan).
@@ -268,13 +272,13 @@ class Colony {
         if (j === touchB) hues[n++] = h; // the sibling
         else if (board[j]) hues[n++] = this.nhue[j];
       }
-      return hueOutcome(h, hues, n) === -1;
+      return hueOutcome(h, hues, n, this.crowd) === -1;
     }
     const t = this.tally || (this.tally = new Uint8Array(STRIDE));
     for (let k=1;k<=CULTURES;k++) t[k]=cnt[a*STRIDE+k];
     if (!stays && adjacent(a, from)) t[c]--; // the parent leaves (an L-shaped step is not next to it)
     if (touchB >= 0) { t[c]++; if (board[touchB]) t[board[touchB]]--; }
-    return outcome(c,t,0)===c;
+    return outcome(c,t,0,this.crowd)===c;
   }
   // Ways to split in two: pairs of safe neighbouring sites, opposite pairs first.
   // all: every pair, not only opposite ones first.
@@ -305,12 +309,12 @@ class Colony {
       const h = this.nhue[i], hues = this.hues || (this.hues = new Uint16Array(8));
       let n = 0;
       for (const j of neighbors[i]) { if (j === a) hues[n++] = h; else if (board[j]) hues[n++] = this.nhue[j]; }
-      return hueOutcome(h, hues, n) === -1;
+      return hueOutcome(h, hues, n, this.crowd) === -1;
     }
     const t = this.tally || (this.tally = new Uint8Array(STRIDE));
     for (let k=1;k<=CULTURES;k++) t[k]=cnt[i*STRIDE+k];
     t[c]++; if (board[a]) t[board[a]]--;
-    return outcome(c,t,0)===c;
+    return outcome(c,t,0,this.crowd)===c;
   }
   // Empty sites around j (site `gone` counts as empty: the parent that leaves it).
   free(j,board,gone=-1) { let n=0; for(const k of neighbors[j]) if(!board[k] || k===gone) n++; return n; }
@@ -369,11 +373,11 @@ class Colony {
       if(this.hueOn){
         let n=0;
         for(const j of neighbors[i]) if(this.board[j]){ around[n]=this.hue[j]; aroundAt[n++]=j; }
-        const r=hueOutcome(h,around,n);
+        const r=hueOutcome(h,around,n,this.crowd);
         if(r===-2) c=0; else if(r===-1) c=this.board[i]; else { c=this.board[aroundAt[r]]; h=around[r]; } // adopt the neighbour's culture
       } else if(this.gradual){
         // Gradual culture: one step across the pentagon towards the majority, never a jump
-        const own=this.board[i], w=outcome(own,old,i*STRIDE);
+        const own=this.board[i], w=outcome(own,old,i*STRIDE,this.crowd);
         if(!w) c=0;
         else {
           let goal=0;
@@ -384,7 +388,7 @@ class Colony {
           if(c!==own) h=BASE_HUE[c]; // the hidden hue follows the culture, as in the instant mode
         }
       } else {
-        c=outcome(this.board[i],old,i*STRIDE);
+        c=outcome(this.board[i],old,i*STRIDE,this.crowd);
         if(c && c!==this.board[i]){ h=BASE_HUE[c]; sh=c; ps=PENT_VERTEX[c]; }
       }
       if(c && this.aging && this.age[i]+1>=this.lifespan(c,this.gMat[i])){ c=0; this.stats.aged++; }
@@ -414,7 +418,7 @@ class Colony {
         hungry.push(i);
         if(this.migration) targets=this.destination(i,c,next,cnt,this.bellyOn?belly[i]:0);
         if(targets) targets=[targets,false];
-      } else if(!clocks[i]) targets=this.division(i,c,next,cnt,this.bellyOn?belly[i]:0);
+      } else if(!clocks[i] && !(this.resources && this.crowded(i,cnt))) targets=this.division(i,c,next,cnt,this.bellyOn?belly[i]:0);
       if(targets){
         const [sites,bud]=targets; targets=sites;
         actions.push([i,targets,bud]);

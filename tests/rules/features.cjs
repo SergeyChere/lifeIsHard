@@ -14,7 +14,8 @@ const {SIDE, AREA} = N;
 const id = (x, y) => y * SIDE + x;
 
 // identical to the original engine with forgiveness off (forgiveness only acts after 20 fallow turns)
-for (const flags of [{race:true,resources:true,migration:true},{race:false,resources:true,migration:false},{race:true,resources:false,migration:true}]) {
+// With food on, crowding no longer kills (2026-11-28), so only the food-off game still matches the original engine.
+for (const flags of [{race:true,resources:false,migration:true},{race:false,resources:false,migration:false}]) {
   const a = new N.Colony(), b = new O.Colony();
   Object.assign(a, flags, {forgiveness:false}); Object.assign(b, flags);
   a.seed = b.seed = 123456789;

@@ -153,4 +153,24 @@ ok(outcome(2, 1, 0) === 2 && outcome(2, 2, 0) === 1, 'blue: tie keeps, majority 
 
 // 11. step count = one turn
 { const s = fresh(); s.randomize(); s.step(); ok(s.turn === 1, 'step advances exactly one turn'); }
+
+// With food on, crowding does not kill: a crowded cell lives but cannot reproduce; majority sees all 8 neighbours
+{
+  const vm2 = require('vm'), fs2 = require('fs');
+  const c2 = {Math, Uint8Array, Uint16Array, Uint32Array, Float32Array, Int16Array, console}; vm2.createContext(c2);
+  vm2.runInContext(fs2.readFileSync(env.engine, 'utf8') + ';this.Colony=Colony;this.SIDE=SIDE;this.out=outcome;', c2);
+  const S = c2.SIDE, at = (x, y) => y * S + x, ring = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+  const s = new c2.Colony(); s.migration = false; const i = at(100, 100);
+  s.paint(i, 1); s.clocks[i] = 0;
+  ring.slice(0, 5).forEach(([dx, dy], k) => { const j = at(100 + dx, 100 + dy); s.paint(j, 1); s.clocks[j] = 50; });
+  s.step();
+  ok(s.board[i] === 1 && s.clocks[i] === 0, 'food on: a cell with 5 neighbours survives and, crowded, does not divide');
+  const f = new c2.Colony(); f.resources = false; f.paint(i, 1); f.clocks[i] = 50;
+  ring.slice(0, 4).forEach(([dx, dy]) => { const j = at(100 + dx, 100 + dy); f.paint(j, 1); f.clocks[j] = 50; });
+  f.step(); ok(!f.board[i], 'food off: 4 neighbours still kill by overcrowding');
+  const t = new Uint8Array(8); t[1] = 2; t[2] = 2; t[3] = 2; t[4] = 2;
+  ok(c2.out(5, t, 0, 99) === 5, 'food on: 2-2-2-2 around a white cell keeps it white');
+  const u = new Uint8Array(8); u[2] = 5; u[5] = 2;
+  ok(c2.out(5, u, 0, 99) === 2, 'food on: 5 blue against 3 white (with itself) turns it blue');
+}
 };
