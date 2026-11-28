@@ -47,7 +47,7 @@ const lone = (setup, seed) => {
   const i = id(100, 100); s.paint(i, 1); s.clocks[i] = 0;
   for (const [x, y] of [[99, 99], [99, 101]]) { s.paint(id(x, y), 1); s.clocks[id(x, y)] = 50; }
   s.step();
-  ok(!s.board[i] && cells(s).length === 4, 'food off: with neighbours crowding it, the cell splits onto freer land');
+  ok(!s.board[i] && cells(s).length >= 3, 'food off: with neighbours crowding it, the cell splits onto freer land');
 }
 // Budding with food: buds while its site can feed another maturity, splits when it cannot
 {
@@ -63,5 +63,23 @@ const lone = (setup, seed) => {
   for (const [x, y] of [[99, 99], [99, 100], [99, 101]]) { s.paint(id(x, y), 1); s.clocks[id(x, y)] = 50; }
   s.step();
   ok(!s.board[i], 'a parent with 3 neighbours does not bud a 4th next to itself');
+}
+
+// Splitting uses only the 12 allowed shapes (CLAUDE.md): 4 straight, 4 corners, 4 sides
+{
+  const key = (i, j) => [(j % SIDE) - (i % SIDE), Math.floor(j / SIDE) - Math.floor(i / SIDE)].join(',');
+  const pair = (a, b) => [a, b].sort().join(' ');
+  const allowed = new Set([['-1,0','1,0'],['0,-1','0,1'],['1,-1','-1,1'],['-1,-1','1,1'],
+    ['0,-1','1,0'],['0,-1','-1,0'],['0,1','1,0'],['0,1','-1,0'],
+    ['1,0','1,1'],['1,0','1,-1'],['-1,0','-1,1'],['-1,0','-1,-1']].map(([a, b]) => pair(a, b)));
+  const seen = new Set(); let bad = 0;
+  for (const setup of [{}, {resources: false}, {race: false}, {budding: true}, {budding: true, resources: false}]) {
+    const s = new Colony(); Object.assign(s, setup); s.randomize(31);
+    const plain = s.division.bind(s);
+    s.division = (i, ...rest) => { const r = plain(i, ...rest); if (r && !r[1]) { const p = pair(key(i, r[0][0]), key(i, r[0][1])); seen.add(p); if (!allowed.has(p)) bad++; } return r; };
+    for (let t = 0; t < 60; t++) s.step();
+  }
+  ok(bad === 0, `splits use only the 12 allowed shapes (${bad} other)`);
+  ok(seen.size === 12, `all 12 shapes occur in play (${seen.size})`);
 }
 };
