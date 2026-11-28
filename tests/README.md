@@ -28,7 +28,7 @@ To use an installed Chrome instead of Playwright's Chromium, set `CHROME_PATH`, 
 - Migration to safe land, preferring vacant then richer sites; no migration when it is off.
 - Bellies and their upkeep, old age tied to maturity, selection with mutations, varied land.
 - Cells placed by hand anywhere, without adding rest to dead land.
-- New color (colour evolution): shade distance round the wheel, the majority rule on shades, drift by 3-degree steps,
+- New color (colour evolution, hidden in the page for now, code kept): shade distance round the wheel, the majority rule on shades, drift by 3-degree steps,
   kinship within 30 degrees deciding protection and raids, assimilation, migrants keeping their shade.
 - With the optional rules off and two cultures, the engine still reproduces the original one
   (`fixtures/engine-original.js`) turn for turn.

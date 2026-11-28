@@ -13,6 +13,8 @@ module.exports = async ({ url, chrome, ok }) => {
     await page.waitForFunction(t => sim.turn === t && document.getElementById('status').textContent !== 'Seeking…', turn, { timeout: 30000 });
   }
   ok(await page.locator('#riverBlock').isHidden() && await page.locator('#groupsReading').isHidden(), 'off by default: no colour river, no colour groups');
+  ok(await page.locator('#hueRule').isHidden(), 'New color is hidden from the rules for now');
+  await page.evaluate(() => { document.getElementById('hueRule').hidden = false; }); // the code stays: reveal it to test it
   ok((await page.innerText('.rule:has(#hueOn) label')).trim() === 'New color', 'the colour rule is listed as New color');
   await page.locator('.rule:has(#hueOn) button.info').hover();
   ok((await page.innerText('#tooltip')).startsWith('Every cell carries its own shade.'), 'its i explains it');
@@ -50,7 +52,7 @@ module.exports = async ({ url, chrome, ok }) => {
   const link = await ev(() => navigator.clipboard.readText());
   ok(/[?&#]f=[01]{9}(&|$)/.test(link.split('#')[1].replace(/^/, '#')), 'links now carry 9 flags');
   const p2 = await ctx.newPage(); await p2.goto(link.replace(/^.*?(?=#)/, url), { waitUntil: 'load' });
-  ok(await p2.evaluate(() => sim.hueOn && document.getElementById('hueOn').checked), 'opening the link turns New color on');
+  ok(await p2.evaluate(() => !sim.hueOn && !document.getElementById('hueOn').checked && document.getElementById('hueRule').hidden), 'while New color is hidden, a link cannot switch it on');
   await p2.close();
   const old = link.replace(/f=([01]{7})1([01])/, 'f=$1$2');
   const p3 = await ctx.newPage(); await p3.goto(old.replace(/^.*?(?=#)/, url), { waitUntil: 'load' });

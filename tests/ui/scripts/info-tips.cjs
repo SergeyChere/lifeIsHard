@@ -7,8 +7,8 @@ module.exports = async (env) => {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } }); const errors = [];
   page.on('pageerror', e => errors.push(String(e))); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   await page.goto(URL_, { waitUntil: 'load' });
-  const infos = page.locator('button.info');
-  ok(await infos.count() === 17, `17 info icons (9 rules, Show soil, Board size, 6 culture columns): ${await infos.count()}`);
+  const infos = page.locator('button.info:visible');
+  ok(await infos.count() === 16, `16 visible info icons (8 rules, Show soil, Board size, 6 culture columns): ${await infos.count()}`);
   const n = await infos.count(); let inside = 0;
   for (let k = 0; k < n; k++) {
     const b = infos.nth(k); await b.scrollIntoViewIfNeeded(); await b.hover();
