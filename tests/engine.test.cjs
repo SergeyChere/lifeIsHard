@@ -12,7 +12,8 @@ for (const [name, file] of [
   ['core rules: majority, crowding, maturity, race, food, soil memory, migration', './rules/core.cjs'],
   ['defaults reproduce the original engine; forgiveness; culture traits; layout seeds', './rules/features.cjs'],
   ['five cultures, bellies, old age, selection, varied land, cells placed by hand', './rules/cultures.cjs'],
-  ['color evolution: shades as a gene, kinship within 30 degrees, drift', './rules/color.cjs']
+  ['color evolution: shades as a gene, kinship within 30 degrees, drift', './rules/color.cjs'],
+  ['budding and L-shaped reach', './rules/division.cjs']
 ]) {
   test(name, () => {
     const failed = [];

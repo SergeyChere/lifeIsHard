@@ -31,9 +31,12 @@ function hueOutcome(h, hues, n) {
   return best < 0 || bestCount <= own || tie ? -1 : best;
 }
 
-const neighbors = [], axes = [];
+// knights[i]: the eight sites an L-shaped step away (two along, one across), used by L-shaped reach;
+// knightAxes[i]: the opposite pairs among them.
+const neighbors = [], axes = [], knights = [], knightAxes = [];
+const adjacent = (a, b) => Math.abs(a % SIDE - b % SIDE) <= 1 && Math.abs(Math.floor(a / SIDE) - Math.floor(b / SIDE)) <= 1;
 function buildGrid() {
-neighbors.length = 0; axes.length = 0;
+neighbors.length = 0; axes.length = 0; knights.length = 0; knightAxes.length = 0;
 for (let i = 0; i < AREA; i++) {
   const x = i % SIDE, y = Math.floor(i / SIDE);
   const at = (x, y) => x >= 0 && y >= 0 && x < SIDE && y < SIDE ? y * SIDE + x : -1;
@@ -43,6 +46,13 @@ for (let i = 0; i < AREA; i++) {
     if (a >= 0) neighbors[i].push(a);
     if (b >= 0) neighbors[i].push(b);
     if (a >= 0 && b >= 0) axes[i].push([a,b]);
+  }
+  knights[i] = []; knightAxes[i] = [];
+  for (const [dx, dy] of [[2,1],[1,2],[-1,2],[-2,1]]) {
+    const a = at(x+dx,y+dy), b = at(x-dx,y-dy);
+    if (a >= 0) knights[i].push(a);
+    if (b >= 0) knights[i].push(b);
+    if (a >= 0 && b >= 0) knightAxes[i].push([a,b]);
   }
 }
 }
@@ -86,7 +96,7 @@ const SITE_ARRAYS = ['board','clocks','food','cap','ready','depleted','visits','
 class Colony {
   constructor() {
     this.race = this.resources = this.migration = this.forgiveness = true;
-    this.bellyOn = this.aging = this.selection = this.hueOn = false;
+    this.bellyOn = this.aging = this.selection = this.hueOn = this.budding = this.leap = false;
     this.traits = {};
     for (let c = 1; c <= CULTURES; c++) this.traits[c] = {min:3, max:6, raid:true, belly:2, life:60};
     this.cap = new Uint8Array(AREA).fill(CAPACITY); this.landSeed = null;
@@ -112,7 +122,7 @@ class Colony {
     this.clear();
     if (seed !== null) this.setLand(seed);
   }
-  resetStats() { this.stats = { contested:0, own:0, enemy:0, moved:0, aged:0 }; }
+  resetStats() { this.stats = { contested:0, own:0, enemy:0, moved:0, aged:0, budded:0 }; }
   roll(n) {
     this.seed = (Math.imul(this.seed,1664525)+1013904223)>>>0;
     return Math.floor(this.seed/4294967296*n);
@@ -198,12 +208,13 @@ class Colony {
     return ally ? !this.resources : this.traits[c].raid; // allies protected with food on; raiding is per culture
   }
   // Would a cell of culture c (from site `from`) placed at a keep its culture there?
-  keeps(a,c,cnt,touchB,board,from) {
+  // stays: the parent buds and stays put (otherwise it leaves its site).
+  keeps(a,c,cnt,touchB,board,from,stays=false) {
     if (this.hueOn) {
       const h = this.nhue[from], hues = this.hues || (this.hues = new Uint16Array(8));
       let n = 0;
       for (const j of neighbors[a]) {
-        if (j === from) continue; // the parent leaves
+        if (j === from && !stays) continue; // the parent leaves
         if (j === touchB) hues[n++] = h; // the sibling
         else if (board[j]) hues[n++] = this.nhue[j];
       }
@@ -211,21 +222,74 @@ class Colony {
     }
     const t = this.tally || (this.tally = new Uint8Array(STRIDE));
     for (let k=1;k<=CULTURES;k++) t[k]=cnt[a*STRIDE+k];
-    t[c]--; // the parent leaves
+    if (!stays && adjacent(a, from)) t[c]--; // the parent leaves (an L-shaped step is not next to it)
     if (touchB >= 0) { t[c]++; if (board[touchB]) t[board[touchB]]--; }
     return outcome(c,t,0)===c;
   }
-  division(i,c,board,cnt,belly) {
+  // Ways to split in two: pairs of safe sites, opposite pairs first. With L-shaped reach the sites
+  // an L-shaped step away count too.
+  // all: every pair, not only opposite ones first.
+  splits(i,c,board,cnt,belly,all=false) {
     const safe=(a,b,touch)=>this.eligible(a,c,board,belly,i) && this.keeps(a,c,cnt,touch?b:-1,board,i);
-    const options=axes[i].filter(([a,b])=>safe(a,b,false)&&safe(b,a,false));
+    const options=all?[]:axes[i].filter(([a,b])=>safe(a,b,false)&&safe(b,a,false));
+    if(this.leap && !all) for(const [a,b] of knightAxes[i]){ const touch=adjacent(a,b); if(safe(a,b,touch)&&safe(b,a,touch)) options.push([a,b]); }
     if(!options.length) {
-      const group=neighbors[i];
+      const group=this.leap?neighbors[i].concat(knights[i]):neighbors[i];
       for(let j=1;j<group.length;j++) for(let k=0;k<j;k++){
-        const a=group[k],b=group[j],touch=neighbors[a].includes(b);
+        const a=group[k],b=group[j],touch=this.leap?adjacent(a,b):neighbors[a].includes(b);
         if(safe(a,b,touch)&&safe(b,a,touch)) options.push([a,b]);
       }
     }
-    return options.length?options[this.roll(options.length)]:null;
+    return options;
+  }
+  // Ways to bud: one safe site for the daughter, where the parent, staying put, also keeps its culture.
+  buds(i,c,board,cnt,belly) {
+    const group=this.leap?neighbors[i].concat(knights[i]):neighbors[i], options=[];
+    for(const a of group){
+      if(!this.eligible(a,c,board,belly,i) || !this.keeps(a,c,cnt,-1,board,i,true)) continue;
+      if(adjacent(a,i) && !this.parentKeeps(i,a,c,cnt,board)) continue;
+      options.push(a);
+    }
+    return options;
+  }
+  parentKeeps(i,a,c,cnt,board) {
+    if (this.hueOn) {
+      const h = this.nhue[i], hues = this.hues || (this.hues = new Uint16Array(8));
+      let n = 0;
+      for (const j of neighbors[i]) { if (j === a) hues[n++] = h; else if (board[j]) hues[n++] = this.nhue[j]; }
+      return hueOutcome(h, hues, n) === -1;
+    }
+    const t = this.tally || (this.tally = new Uint8Array(STRIDE));
+    for (let k=1;k<=CULTURES;k++) t[k]=cnt[i*STRIDE+k];
+    t[c]++; if (board[a]) t[board[a]]--;
+    return outcome(c,t,0)===c;
+  }
+  // Empty sites around j (site `gone` counts as empty: the parent that leaves it).
+  free(j,board,gone=-1) { let n=0; for(const k of neighbors[j]) if(!board[k] || k===gone) n++; return n; }
+  // Picks one of the best-scoring options at random.
+  best(options,score) {
+    let top=-Infinity, picks=[];
+    for(const o of options){ const s=score(o); if(s>top){top=s;picks=[];} if(s===top) picks.push(o); }
+    return picks[this.roll(picks.length)];
+  }
+  // A mature cell reproduces: returns [targets, bud] or null.
+  // Without Budding it always splits. With Budding: on food, it buds while its site holds enough food
+  // for another full maturity; without food, it splits only if the split lands somewhere freer than here.
+  division(i,c,board,cnt,belly) {
+    const pairs=this.splits(i,c,board,cnt,belly,this.budding&&!this.resources);
+    if(!this.budding) return pairs.length?[pairs[this.roll(pairs.length)],false]:null;
+    const sites=this.buds(i,c,board,cnt,belly);
+    if(!pairs.length && !sites.length) return null;
+    if(this.resources){
+      const need=this.bellyOn?1+Math.floor((this.selection?this.gBelly[i]:this.traits[c].belly)/UPKEEP):1;
+      const stay=sites.length && (!pairs.length || this.food[i]>=need*this.gMat[i]);
+      if(stay) return [[this.best(sites,a=>this.food[a]+(!board[a]?CAPACITY+1:0))],true];
+      return [pairs[this.roll(pairs.length)],false];
+    }
+    const pairFree=([a,b])=>this.free(a,board,i)+this.free(b,board,i);
+    const pair=pairs.length?this.best(pairs,pairFree):null;
+    if(pair && (!sites.length || pairFree(pair)>2*this.free(i,board))) return [pair,false];
+    return [[this.best(sites,a=>this.free(a,board))],true];
   }
   destination(i,c,board,cnt,belly) {
     let score=-1, options=[];
@@ -293,18 +357,20 @@ class Colony {
       if(this.resources && !this.food[i]){
         hungry.push(i);
         if(this.migration) targets=this.destination(i,c,next,cnt,this.bellyOn?belly[i]:0);
+        if(targets) targets=[targets,false];
       } else if(!clocks[i]) targets=this.division(i,c,next,cnt,this.bellyOn?belly[i]:0);
       if(targets){
-        actions.push([i,targets]);
+        const [sites,bud]=targets; targets=sites;
+        actions.push([i,targets,bud]);
         for(const j of targets) if(++claims[j]===2)this.stats.contested++;
       }
     }
     if(this.race) for(let k=actions.length-1;k>0;k--){
       const j=this.roll(k+1);[actions[j],actions[k]]=[actions[k],actions[j]];
     }
-    for(const [i,targets] of actions){
+    for(const [i,targets,bud] of actions){
       if(taken[i] || targets.some(j=>taken[j] || (!this.race && claims[j]>1))) continue;
-      const c=next[i], move=targets.length===1;
+      const c=next[i], move=!bud && targets.length===1;
       for(const j of targets){
         if(next[j] && (this.hueOn ? hueDist(hue[j],hue[i])<KIN : next[j]===c))this.stats.own++;
         else if(next[j])this.stats.enemy++;
@@ -320,6 +386,7 @@ class Colony {
         }
       }
       if(move)this.stats.moved++;
+      if(bud){ this.stats.budded++; clocks[i]=this.selection?gMat[i]:this.mature(c); continue; } // the parent stays and matures again
       if(this.resources)this.leave(i);
       next[i]=clocks[i]=belly[i]=age[i]=gMat[i]=gBelly[i]=ate[i]=hue[i]=0;
     }

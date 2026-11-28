@@ -613,14 +613,15 @@ function applyHash(hash){
   if(!Number.isInteger(size)||size<MIN_SIDE||size>MAX_SIDE)throw new Error('size');
   if(size!==SIDE)setBoardSize(size,true);
   let flags=p.get('f')||'11110000';const traits=decodeTraits(p.get('t')||encodeTraits(sim.traits)),seed=Number(p.get('s'))>>>0;
-  if(!/^[01]{8,9}$/.test(flags))throw new Error('flags');
+  if(!/^([01]{8,9}|[01]{11})$/.test(flags))throw new Error('flags');
   if(flags.length===8)flags=flags.slice(0,7)+'0'+flags[7]; // links made before New color (colour evolution)
+  if(flags.length===9)flags=flags.slice(0,8)+'00'+flags[8]; // links made before Budding and L-shaped reach
   const cells=p.has('b')?decodeBoard(p.get('b')):null;
   const used=p.has('p')?[...p.get('p')].map(Number):[1,2];
   if(!used.length||used.some(c=>!IDS.includes(c)))throw new Error('pool');
   FLAGS.forEach((f,k)=>{sim[f]=flags[k]==='1';$(f).checked=sim[f]});
   if($('hueRule').hidden){sim.hueOn=false;$('hueOn').checked=false} // New color is hidden for now: links cannot switch it on
-  sim.setLand(flags[8]==='1'?Number(p.get('g'))>>>0:null);$('land').checked=sim.landSeed!==null;
+  sim.setLand(flags[FLAGS.length]==='1'?Number(p.get('g'))>>>0:null);$('land').checked=sim.landSeed!==null;
   if(cells){
     sim.traits=traits;fresh(false);
     for(const [i,c,k] of cells){sim.board[i]=c;sim.clocks[i]=sim.gMat[i]=k;sim.gBelly[i]=sim.belly[i]=traits[c].belly}

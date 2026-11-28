@@ -8,7 +8,7 @@ const vm = require('node:vm');
 
 for (const script of ['engine', 'timeline']) vm.runInThisContext(readFileSync(join(__dirname, '..', script + '.js'), 'utf8'));
 
-const RULES = ['race', 'resources', 'migration', 'forgiveness', 'bellyOn', 'aging', 'selection', 'hueOn'];
+const RULES = ['race', 'resources', 'migration', 'forgiveness', 'bellyOn', 'aging', 'selection', 'hueOn', 'budding', 'leap'];
 
 function randomGame(seed) {
   const random = mulberry(seed), sim = new Colony();
