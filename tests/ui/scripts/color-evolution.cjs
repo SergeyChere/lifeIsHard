@@ -50,11 +50,11 @@ module.exports = async ({ url, chrome, ok }) => {
   // links carry the rule; links made before it still open
   await page.click('#share');
   const link = await ev(() => navigator.clipboard.readText());
-  ok(/[?&#]f=[01]{13}(&|$)/.test(link.split('#')[1].replace(/^/, '#')), 'links now carry 13 flags');
+  ok(/[?&#]r=[01]{12}(&|$)/.test(link.split('#')[1].replace(/^/, '#')), 'links now carry 12 flags');
   const p2 = await ctx.newPage(); await p2.goto(link.replace(/^.*?(?=#)/, url), { waitUntil: 'load' });
   ok(await p2.evaluate(() => !sim.hueOn && !document.getElementById('hueOn').checked && document.getElementById('hueRule').hidden), 'while New color is hidden, a link cannot switch it on');
   await p2.close();
-  const old = link.replace(/f=([01]{7})[01]{5}([01])/, 'f=$1$2');
+  const old = link.replace(/r=([01]{7})[01]{4}([01])/, 'f=$1$2');
   const p3 = await ctx.newPage(); await p3.goto(old.replace(/^.*?(?=#)/, url), { waitUntil: 'load' });
   ok(await p3.evaluate(() => !sim.hueOn && sim.board.some(Boolean)), 'an older 8-flag link still opens, with New color off');
   await p3.close();

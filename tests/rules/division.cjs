@@ -1,4 +1,4 @@
-// Budding and L-shaped reach. Run through tests/engine.test.cjs.
+// Division, budding, wrap edges, gradual culture. Run through tests/engine.test.cjs.
 module.exports = (env) => {
 const ok = env.ok;
 const fs = require('fs'), vm = require('vm');
@@ -15,22 +15,15 @@ const lone = (setup, seed) => {
   return [s, i];
 };
 
-// L-shaped reach: off, daughters land next to the parent; on, some land a knight's step away
+// Daughters only ever land on the 8 neighbours (no jumps over a cell)
 {
-  let knight = 0, near = 0, bad = 0;
+  let bad = 0;
   for (let seed = 1; seed <= 60; seed++) {
-    for (const leap of [false, true]) {
-      const [s, i] = lone({resources: false, leap}, seed); s.step();
-      const d = cells(s);
-      if (d.length !== 2 || d.includes(i)) { bad++; continue; }
-      const steps = d.map(j => far(i, j));
-      if (!leap && steps.some(x => x !== 1)) bad++;
-      if (leap && steps.every(x => x === 2) && d.every(j => Math.abs(j % SIDE - i % SIDE) + Math.abs(Math.floor(j / SIDE) - Math.floor(i / SIDE)) === 3)) knight++;
-      if (leap && steps.every(x => x === 1)) near++;
-    }
+    const [s, i] = lone({resources: false}, seed); s.step();
+    const d = cells(s);
+    if (d.length !== 2 || d.includes(i) || d.some(j => far(i, j) !== 1)) bad++;
   }
-  ok(bad === 0, 'a lone cell splits into two daughters; without L-shaped reach they are always adjacent');
-  ok(knight > 0 && near > 0, `with L-shaped reach both adjacent and knight-step splits happen (${near} adjacent, ${knight} knight)`);
+  ok(bad === 0, 'a lone cell splits into two daughters, always on two of its 8 neighbours');
 }
 
 // Budding without food: a lone cell has more room where it stands, so it buds

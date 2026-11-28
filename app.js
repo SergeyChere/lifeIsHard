@@ -576,7 +576,7 @@ canvas.onkeydown=e=>{
 };
 
 // ---------- shareable links ----------
-// #f=<8 rule flags>&t=<culture settings>&s=<race seed>[&g=<land seed>] plus either
+// #r=<rule flags + land>&t=<culture settings>&s=<race seed>[&g=<land seed>] plus either
 // l=<layout seed>&lt=<settings at layout time>&p=<Randomize cultures>, or b=<run-length encoded cells>.
 const encodeTraits=t=>IDS.map(c=>[t[c].min,t[c].max,t[c].raid?1:0,t[c].belly,t[c].life].join('-')).join('.');
 function decodeTraits(text){
@@ -605,7 +605,7 @@ function decodeBoard(text){
 }
 function linkHash(start){
   const p=new URLSearchParams();
-  p.set('f',FLAGS.map(f=>sim[f]?1:0).join('')+(sim.landSeed!==null?1:0));p.set('t',encodeTraits(sim.traits));p.set('s',String(baseline.seed));
+  p.set('r',FLAGS.map(f=>sim[f]?1:0).join('')+(sim.landSeed!==null?1:0));p.set('t',encodeTraits(sim.traits));p.set('s',String(baseline.seed));
   if(start.landSeed!==null)p.set('g',String(start.landSeed));
   if(SIDE!==200)p.set('n',String(SIDE));
   if(baseLayout && start===baseline){p.set('l',String(baseLayout.layout));p.set('lt',encodeTraits(baseLayout.traits));p.set('p',baseLayout.pool.join(''))}
@@ -618,12 +618,16 @@ function applyHash(hash){
   const size=p.has('n')?Number(p.get('n')):200;
   if(!Number.isInteger(size)||size<MIN_SIDE||size>MAX_SIDE)throw new Error('size');
   if(size!==SIDE)setBoardSize(size,true);
-  let flags=p.get('f')||'11110000';const traits=decodeTraits(p.get('t')||encodeTraits(sim.traits)),seed=Number(p.get('s'))>>>0;
-  if(!/^([01]{8,9}|[01]{11,13})$/.test(flags))throw new Error('flags');
+  // r: the current rules (FLAGS then land). f: older links, which also carried L-shaped reach (now removed).
+  let flags=p.get('r')||p.get('f')||'11110000';const traits=decodeTraits(p.get('t')||encodeTraits(sim.traits)),seed=Number(p.get('s'))>>>0;
+  if(p.has('r')?!new RegExp('^[01]{'+(FLAGS.length+1)+'}$').test(flags):!/^([01]{8,9}|[01]{11,13})$/.test(flags))throw new Error('flags');
+  if(!p.has('r')){
   if(flags.length===8)flags=flags.slice(0,7)+'0'+flags[7]; // links made before New color (colour evolution)
   if(flags.length===9)flags=flags.slice(0,8)+'00'+flags[8]; // links made before Budding and L-shaped reach
   if(flags.length===11)flags=flags.slice(0,10)+'0'+flags[10]; // links made before Wrap edges
   if(flags.length===12)flags=flags.slice(0,11)+'0'+flags[11]; // links made before Gradual culture
+  flags=flags.slice(0,9)+flags.slice(10); // drop L-shaped reach
+  }
   const cells=p.has('b')?decodeBoard(p.get('b')):null;
   const used=p.has('p')?[...p.get('p')].map(Number):[1,2];
   if(!used.length||used.some(c=>!IDS.includes(c)))throw new Error('pool');

@@ -75,15 +75,13 @@ const PENT_TOWARD = []; // PENT_TOWARD[c][p]: the next cell from p on a shortest
   }
 })();
 
-// knights[i]: the eight sites an L-shaped step away (two along, one across), used by L-shaped reach;
-// knightAxes[i]: the opposite pairs among them.
-const neighbors = [], axes = [], knights = [], knightAxes = [];
+const neighbors = [], axes = [];
 // WRAP: Wrap edges — the board is a torus (right edge joins the left, top joins the bottom).
 let WRAP = false;
 const wrapGap = d => { d = Math.abs(d); return WRAP ? Math.min(d, SIDE - d) : d; };
 const adjacent = (a, b) => wrapGap(a % SIDE - b % SIDE) <= 1 && wrapGap(Math.floor(a / SIDE) - Math.floor(b / SIDE)) <= 1;
 function buildGrid() {
-neighbors.length = 0; axes.length = 0; knights.length = 0; knightAxes.length = 0;
+neighbors.length = 0; axes.length = 0;
 for (let i = 0; i < AREA; i++) {
   const x = i % SIDE, y = Math.floor(i / SIDE);
   const at = (x, y) => WRAP ? ((y + SIDE) % SIDE) * SIDE + (x + SIDE) % SIDE
@@ -94,13 +92,6 @@ for (let i = 0; i < AREA; i++) {
     if (a >= 0) neighbors[i].push(a);
     if (b >= 0) neighbors[i].push(b);
     if (a >= 0 && b >= 0) axes[i].push([a,b]);
-  }
-  knights[i] = []; knightAxes[i] = [];
-  for (const [dx, dy] of [[2,1],[1,2],[-1,2],[-2,1]]) {
-    const a = at(x+dx,y+dy), b = at(x-dx,y-dy);
-    if (a >= 0) knights[i].push(a);
-    if (b >= 0) knights[i].push(b);
-    if (a >= 0 && b >= 0) knightAxes[i].push([a,b]);
   }
 }
 }
@@ -148,7 +139,7 @@ class Colony {
   set wrap(on) { on = !!on; if (on !== WRAP) { WRAP = on; buildGrid(); if (this.landSeed !== null) this.setLand(this.landSeed); } }
   constructor() {
     this.race = this.resources = this.migration = this.forgiveness = true;
-    this.bellyOn = this.aging = this.selection = this.hueOn = this.budding = this.leap = this.gradual = false;
+    this.bellyOn = this.aging = this.selection = this.hueOn = this.budding = this.gradual = false;
     this.traits = {};
     for (let c = 1; c <= CULTURES; c++) this.traits[c] = {min:3, max:6, raid:true, belly:2, life:60};
     this.cap = new Uint8Array(AREA).fill(CAPACITY); this.landSeed = null;
@@ -283,17 +274,15 @@ class Colony {
     if (touchB >= 0) { t[c]++; if (board[touchB]) t[board[touchB]]--; }
     return outcome(c,t,0)===c;
   }
-  // Ways to split in two: pairs of safe sites, opposite pairs first. With L-shaped reach the sites
-  // an L-shaped step away count too.
+  // Ways to split in two: pairs of safe neighbouring sites, opposite pairs first.
   // all: every pair, not only opposite ones first.
   splits(i,c,board,cnt,belly,all=false) {
     const safe=(a,b,touch)=>this.eligible(a,c,board,belly,i) && this.keeps(a,c,cnt,touch?b:-1,board,i);
     const options=all?[]:axes[i].filter(([a,b])=>safe(a,b,false)&&safe(b,a,false));
-    if(this.leap && !all) for(const [a,b] of knightAxes[i]){ const touch=adjacent(a,b); if(safe(a,b,touch)&&safe(b,a,touch)) options.push([a,b]); }
     if(!options.length) {
-      const group=this.leap?neighbors[i].concat(knights[i]):neighbors[i];
+      const group=neighbors[i];
       for(let j=1;j<group.length;j++) for(let k=0;k<j;k++){
-        const a=group[k],b=group[j],touch=this.leap?adjacent(a,b):neighbors[a].includes(b);
+        const a=group[k],b=group[j],touch=neighbors[a].includes(b);
         if(safe(a,b,touch)&&safe(b,a,touch)) options.push([a,b]);
       }
     }
@@ -301,7 +290,7 @@ class Colony {
   }
   // Ways to bud: one safe site for the daughter, where the parent, staying put, also keeps its culture.
   buds(i,c,board,cnt,belly) {
-    const group=this.leap?neighbors[i].concat(knights[i]):neighbors[i], options=[];
+    const group=neighbors[i], options=[];
     for(const a of group){
       if(!this.eligible(a,c,board,belly,i) || !this.keeps(a,c,cnt,-1,board,i,true)) continue;
       if(adjacent(a,i) && !this.parentKeeps(i,a,c,cnt,board)) continue;

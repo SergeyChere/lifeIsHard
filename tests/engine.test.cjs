@@ -13,7 +13,7 @@ for (const [name, file] of [
   ['defaults reproduce the original engine; forgiveness; culture traits; layout seeds', './rules/features.cjs'],
   ['five cultures, bellies, old age, selection, varied land, cells placed by hand', './rules/cultures.cjs'],
   ['color evolution: shades as a gene, kinship within 30 degrees, drift', './rules/color.cjs'],
-  ['budding, L-shaped reach, wrap edges, gradual culture', './rules/division.cjs']
+  ['division, budding, wrap edges, gradual culture', './rules/division.cjs']
 ]) {
   test(name, () => {
     const failed = [];
