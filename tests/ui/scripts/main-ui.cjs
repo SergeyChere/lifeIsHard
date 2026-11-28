@@ -60,7 +60,7 @@ async function run(label, viewport) {
   await page.click('#reroll');
   await page.click('#share');
   const layoutLink2 = await ev(() => navigator.clipboard.readText());
-  ok(layoutLink2 !== layoutLink && layoutLink2.split('&s=')[0] === layoutLink.split('&s=')[0], 'New color changes only the race seed in the link');
+  ok(layoutLink2 !== layoutLink && layoutLink2.split('&s=')[0] === layoutLink.split('&s=')[0], 'New race changes only the race seed in the link');
   for (let k = 0; k < 25; k++) await page.click('#step');
   const layoutRun = await boardState();
 

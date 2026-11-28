@@ -10,7 +10,7 @@ module.exports = async (env) => {
   const st = () => page.innerText('#status');
   ok(await page.isDisabled('#run') && await page.isDisabled('#step') && await st() === 'Empty board', 'empty board: Run and Step disabled, status "Empty board"');
   ok(await page.getAttribute('#run', 'title') === 'Draw cells or press Randomize first.', 'Run says what to do');
-  ok(await page.isDisabled('#reroll'), 'New color disabled on an empty start');
+  ok(await page.isDisabled('#reroll'), 'New race disabled on an empty start');
   await page.evaluate(() => { document.getElementById('run').disabled = false; document.getElementById('run').click(); });
   await page.waitForTimeout(400);
   ok(await page.evaluate(() => sim.turn === 0 && !running), 'even a forced click does not run an empty board');
@@ -20,7 +20,7 @@ module.exports = async (env) => {
   await page.click('[data-tool="0"]'); await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   ok(await page.isDisabled('#run') && await st() === 'Empty board', 'erasing it disables them again');
   await page.click('#random');
-  ok(!(await page.isDisabled('#run')) && !(await page.isDisabled('#reroll')), 'Randomize enables Run and New color');
+  ok(!(await page.isDisabled('#run')) && !(await page.isDisabled('#reroll')), 'Randomize enables Run and New race');
   // extinction during a run: one cell with 1 food, no migration
   await page.evaluate(() => { sim.clear(); sim.paint(100 * SIDE + 100, 1); sim.clocks[100 * SIDE + 100] = 250; sim.food[100 * SIDE + 100] = 1; sim.migration = false; document.getElementById('migration').checked = false; snapshot(); draw(); });
   await page.click('#run');

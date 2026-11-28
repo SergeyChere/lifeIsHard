@@ -37,7 +37,7 @@ for (const [name, file] of [
   ['info icons explain every rule and culture setting', 'info-tips.cjs'],
   ['nothing runs on an empty board; a run stops when all cells die', 'empty-board.cjs'],
   ['cells can be painted anywhere, even on exhausted land', 'painting.cjs'],
-  ['color evolution: shades, the colour river, colour groups, links', 'color-evolution.cjs']
+  ['New color: shades, the colour river, colour groups, links', 'color-evolution.cjs']
 ]) {
   test(name, {skip}, async () => {
     const failed = [];

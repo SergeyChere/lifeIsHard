@@ -597,7 +597,7 @@ function applyHash(hash){
   if(!p.has('s')||!(p.has('l')||p.has('b')))return false;
   let flags=p.get('f')||'11110000';const traits=decodeTraits(p.get('t')||encodeTraits(sim.traits)),seed=Number(p.get('s'))>>>0;
   if(!/^[01]{8,9}$/.test(flags))throw new Error('flags');
-  if(flags.length===8)flags=flags.slice(0,7)+'0'+flags[7]; // links made before Color evolution
+  if(flags.length===8)flags=flags.slice(0,7)+'0'+flags[7]; // links made before New color (colour evolution)
   const cells=p.has('b')?decodeBoard(p.get('b')):null;
   const used=p.has('p')?[...p.get('p')].map(Number):[1,2];
   if(!used.length||used.some(c=>!IDS.includes(c)))throw new Error('pool');

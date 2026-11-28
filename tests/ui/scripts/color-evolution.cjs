@@ -1,4 +1,4 @@
-// Color evolution in the page: shades on the board, the colour river, colour groups, links, history.
+// New color (colour evolution) in the page: shades on the board, the colour river, colour groups, links, history.
 // Run through tests/ui/ui.test.cjs.
 const { chromium } = require('playwright');
 module.exports = async ({ url, chrome, ok }) => {
@@ -13,7 +13,7 @@ module.exports = async ({ url, chrome, ok }) => {
     await page.waitForFunction(t => sim.turn === t && document.getElementById('status').textContent !== 'Seeking…', turn, { timeout: 30000 });
   }
   ok(await page.locator('#riverBlock').isHidden() && await page.locator('#groupsReading').isHidden(), 'off by default: no colour river, no colour groups');
-  ok((await page.innerText('.rule:has(#hueOn) label')).trim() === 'Color evolution', 'the rule is listed as Color evolution');
+  ok((await page.innerText('.rule:has(#hueOn) label')).trim() === 'New color', 'the colour rule is listed as New color');
   await page.locator('.rule:has(#hueOn) button.info').hover();
   ok((await page.innerText('#tooltip')).startsWith('Every cell carries its own shade.'), 'its i explains it');
   for (const c of [2, 3, 4, 5]) await page.uncheck('#pool' + c);
@@ -50,11 +50,11 @@ module.exports = async ({ url, chrome, ok }) => {
   const link = await ev(() => navigator.clipboard.readText());
   ok(/[?&#]f=[01]{9}(&|$)/.test(link.split('#')[1].replace(/^/, '#')), 'links now carry 9 flags');
   const p2 = await ctx.newPage(); await p2.goto(link.replace(/^.*?(?=#)/, url), { waitUntil: 'load' });
-  ok(await p2.evaluate(() => sim.hueOn && document.getElementById('hueOn').checked), 'opening the link turns Color evolution on');
+  ok(await p2.evaluate(() => sim.hueOn && document.getElementById('hueOn').checked), 'opening the link turns New color on');
   await p2.close();
   const old = link.replace(/f=([01]{7})1([01])/, 'f=$1$2');
   const p3 = await ctx.newPage(); await p3.goto(old.replace(/^.*?(?=#)/, url), { waitUntil: 'load' });
-  ok(await p3.evaluate(() => !sim.hueOn && sim.board.some(Boolean)), 'an older 8-flag link still opens, with Color evolution off');
+  ok(await p3.evaluate(() => !sim.hueOn && sim.board.some(Boolean)), 'an older 8-flag link still opens, with New color off');
   await p3.close();
   await page.uncheck('#hueOn');
   ok(await page.locator('#groupsReading').isHidden() && await page.locator('#riverBlock').isVisible(), 'turning it off hides the groups but keeps the river of the turns already recorded');
