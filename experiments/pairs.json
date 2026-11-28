@@ -1,0 +1,796 @@
+{
+ "side": 60,
+ "turns": 1500,
+ "seeds": [
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8
+ ],
+ "configs": [
+  {
+   "name": "base",
+   "flags": {
+    "race": true,
+    "resources": true,
+    "migration": true,
+    "forgiveness": true,
+    "bellyOn": false,
+    "aging": false,
+    "selection": false,
+    "budding": false,
+    "leap": false
+   },
+   "land": false
+  },
+  {
+   "name": "-race",
+   "flags": {
+    "race": false,
+    "resources": true,
+    "migration": true,
+    "forgiveness": true,
+    "bellyOn": false,
+    "aging": false,
+    "selection": false,
+    "budding": false,
+    "leap": false
+   },
+   "land": false
+  },
+  {
+   "name": "-resources",
+   "flags": {
+    "race": true,
+    "resources": false,
+    "migration": false,
+    "forgiveness": false,
+    "bellyOn": false,
+    "aging": false,
+    "selection": false,
+    "budding": false,
+    "leap": false
+   },
+   "land": false
+  },
+  {
+   "name": "-migration",
+   "flags": {
+    "race": true,
+    "resources": true,
+    "migration": false,
+    "forgiveness": true,
+    "bellyOn": false,
+    "aging": false,
+    "selection": false,
+    "budding": false,
+    "leap": false
+   },
+   "land": false
+  },
+  {
+   "name": "-forgiveness",
+   "flags": {
+    "race": true,
+    "resources": true,
+    "migration": true,
+    "forgiveness": false,
+    "bellyOn": false,
+    "aging": false,
+    "selection": false,
+    "budding": false,
+    "leap": false
+   },
+   "land": false
+  },
+  {
+   "name": "+bellyOn",
+   "flags": {
+    "race": true,
+    "resources": true,
+    "migration": true,
+    "forgiveness": true,
+    "bellyOn": true,
+    "aging": false,
+    "selection": false,
+    "budding": false,
+    "leap": false
+   },
+   "land": false
+  },
+  {
+   "name": "+aging",
+   "flags": {
+    "race": true,
+    "resources": true,
+    "migration": true,
+    "forgiveness": true,
+    "bellyOn": false,
+    "aging": true,
+    "selection": false,
+    "budding": false,
+    "leap": false
+   },
+   "land": false
+  },
+  {
+   "name": "+selection",
+   "flags": {
+    "race": true,
+    "resources": true,
+    "migration": true,
+    "forgiveness": true,
+    "bellyOn": false,
+    "aging": false,
+    "selection": true,
+    "budding": false,
+    "leap": false
+   },
+   "land": false
+  },
+  {
+   "name": "+budding",
+   "flags": {
+    "race": true,
+    "resources": true,
+    "migration": true,
+    "forgiveness": true,
+    "bellyOn": false,
+    "aging": false,
+    "selection": false,
+    "budding": true,
+    "leap": false
+   },
+   "land": false
+  },
+  {
+   "name": "+leap",
+   "flags": {
+    "race": true,
+    "resources": true,
+    "migration": true,
+    "forgiveness": true,
+    "bellyOn": false,
+    "aging": false,
+    "selection": false,
+    "budding": false,
+    "leap": true
+   },
+   "land": false
+  },
+  {
+   "name": "+land",
+   "flags": {
+    "race": true,
+    "resources": true,
+    "migration": true,
+    "forgiveness": true,
+    "bellyOn": false,
+    "aging": false,
+    "selection": false,
+    "budding": false,
+    "leap": false
+   },
+   "land": true
+  },
+  {
+   "name": "-race -resources",
+   "flags": {
+    "race": false,
+    "resources": false,
+    "migration": false,
+    "forgiveness": false,
+    "bellyOn": false,
+    "aging": false,
+    "selection": false,
+    "budding": false,
+    "leap": false
+   },
+   "land": false
+  },
+  {
+   "name": "-race -migration",
+   "flags": {
+    "race": false,
+    "resources": true,
+    "migration": false,
+    "forgiveness": true,
+    "bellyOn": false,
+    "aging": false,
+    "selection": false,
+    "budding": false,
+    "leap": false
+   },
+   "land": false
+  },
+  {
+   "name": "-race -forgiveness",
+   "flags": {
+    "race": false,
+    "resources": true,
+    "migration": true,
+    "forgiveness": false,
+    "bellyOn": false,
+    "aging": false,
+    "selection": false,
+    "budding": false,
+    "leap": false
+   },
+   "land": false
+  },
+  {
+   "name": "-race +bellyOn",
+   "flags": {
+    "race": false,
+    "resources": true,
+    "migration": true,
+    "forgiveness": true,
+    "bellyOn": true,
+    "aging": false,
+    "selection": false,
+    "budding": false,
+    "leap": false
+   },
+   "land": false
+  },
+  {
+   "name": "-race +aging",
+   "flags": {
+    "race": false,
+    "resources": true,
+    "migration": true,
+    "forgiveness": true,
+    "bellyOn": false,
+    "aging": true,
+    "selection": false,
+    "budding": false,
+    "leap": false
+   },
+   "land": false
+  },
+  {
+   "name": "-race +selection",
+   "flags": {
+    "race": false,
+    "resources": true,
+    "migration": true,
+    "forgiveness": true,
+    "bellyOn": false,
+    "aging": false,
+    "selection": true,
+    "budding": false,
+    "leap": false
+   },
+   "land": false
+  },
+  {
+   "name": "-race +budding",
+   "flags": {
+    "race": false,
+    "resources": true,
+    "migration": true,
+    "forgiveness": true,
+    "bellyOn": false,
+    "aging": false,
+    "selection": false,
+    "budding": true,
+    "leap": false
+   },
+   "land": false
+  },
+  {
+   "name": "-race +leap",
+   "flags": {
+    "race": false,
+    "resources": true,
+    "migration": true,
+    "forgiveness": true,
+    "bellyOn": false,
+    "aging": false,
+    "selection": false,
+    "budding": false,
+    "leap": true
+   },
+   "land": false
+  },
+  {
+   "name": "-race +land",
+   "flags": {
+    "race": false,
+    "resources": true,
+    "migration": true,
+    "forgiveness": true,
+    "bellyOn": false,
+    "aging": false,
+    "selection": false,
+    "budding": false,
+    "leap": false
+   },
+   "land": true
+  },
+  {
+   "name": "-resources +aging",
+   "flags": {
+    "race": true,
+    "resources": false,
+    "migration": false,
+    "forgiveness": false,
+    "bellyOn": false,
+    "aging": true,
+    "selection": false,
+    "budding": false,
+    "leap": false
+   },
+   "land": false
+  },
+  {
+   "name": "-resources +selection",
+   "flags": {
+    "race": true,
+    "resources": false,
+    "migration": false,
+    "forgiveness": false,
+    "bellyOn": false,
+    "aging": false,
+    "selection": true,
+    "budding": false,
+    "leap": false
+   },
+   "land": false
+  },
+  {
+   "name": "-resources +budding",
+   "flags": {
+    "race": true,
+    "resources": false,
+    "migration": false,
+    "forgiveness": false,
+    "bellyOn": false,
+    "aging": false,
+    "selection": false,
+    "budding": true,
+    "leap": false
+   },
+   "land": false
+  },
+  {
+   "name": "-resources +leap",
+   "flags": {
+    "race": true,
+    "resources": false,
+    "migration": false,
+    "forgiveness": false,
+    "bellyOn": false,
+    "aging": false,
+    "selection": false,
+    "budding": false,
+    "leap": true
+   },
+   "land": false
+  },
+  {
+   "name": "-migration -forgiveness",
+   "flags": {
+    "race": true,
+    "resources": true,
+    "migration": false,
+    "forgiveness": false,
+    "bellyOn": false,
+    "aging": false,
+    "selection": false,
+    "budding": false,
+    "leap": false
+   },
+   "land": false
+  },
+  {
+   "name": "-migration +bellyOn",
+   "flags": {
+    "race": true,
+    "resources": true,
+    "migration": false,
+    "forgiveness": true,
+    "bellyOn": true,
+    "aging": false,
+    "selection": false,
+    "budding": false,
+    "leap": false
+   },
+   "land": false
+  },
+  {
+   "name": "-migration +aging",
+   "flags": {
+    "race": true,
+    "resources": true,
+    "migration": false,
+    "forgiveness": true,
+    "bellyOn": false,
+    "aging": true,
+    "selection": false,
+    "budding": false,
+    "leap": false
+   },
+   "land": false
+  },
+  {
+   "name": "-migration +selection",
+   "flags": {
+    "race": true,
+    "resources": true,
+    "migration": false,
+    "forgiveness": true,
+    "bellyOn": false,
+    "aging": false,
+    "selection": true,
+    "budding": false,
+    "leap": false
+   },
+   "land": false
+  },
+  {
+   "name": "-migration +budding",
+   "flags": {
+    "race": true,
+    "resources": true,
+    "migration": false,
+    "forgiveness": true,
+    "bellyOn": false,
+    "aging": false,
+    "selection": false,
+    "budding": true,
+    "leap": false
+   },
+   "land": false
+  },
+  {
+   "name": "-migration +leap",
+   "flags": {
+    "race": true,
+    "resources": true,
+    "migration": false,
+    "forgiveness": true,
+    "bellyOn": false,
+    "aging": false,
+    "selection": false,
+    "budding": false,
+    "leap": true
+   },
+   "land": false
+  },
+  {
+   "name": "-migration +land",
+   "flags": {
+    "race": true,
+    "resources": true,
+    "migration": false,
+    "forgiveness": true,
+    "bellyOn": false,
+    "aging": false,
+    "selection": false,
+    "budding": false,
+    "leap": false
+   },
+   "land": true
+  },
+  {
+   "name": "-forgiveness +bellyOn",
+   "flags": {
+    "race": true,
+    "resources": true,
+    "migration": true,
+    "forgiveness": false,
+    "bellyOn": true,
+    "aging": false,
+    "selection": false,
+    "budding": false,
+    "leap": false
+   },
+   "land": false
+  },
+  {
+   "name": "-forgiveness +aging",
+   "flags": {
+    "race": true,
+    "resources": true,
+    "migration": true,
+    "forgiveness": false,
+    "bellyOn": false,
+    "aging": true,
+    "selection": false,
+    "budding": false,
+    "leap": false
+   },
+   "land": false
+  },
+  {
+   "name": "-forgiveness +selection",
+   "flags": {
+    "race": true,
+    "resources": true,
+    "migration": true,
+    "forgiveness": false,
+    "bellyOn": false,
+    "aging": false,
+    "selection": true,
+    "budding": false,
+    "leap": false
+   },
+   "land": false
+  },
+  {
+   "name": "-forgiveness +budding",
+   "flags": {
+    "race": true,
+    "resources": true,
+    "migration": true,
+    "forgiveness": false,
+    "bellyOn": false,
+    "aging": false,
+    "selection": false,
+    "budding": true,
+    "leap": false
+   },
+   "land": false
+  },
+  {
+   "name": "-forgiveness +leap",
+   "flags": {
+    "race": true,
+    "resources": true,
+    "migration": true,
+    "forgiveness": false,
+    "bellyOn": false,
+    "aging": false,
+    "selection": false,
+    "budding": false,
+    "leap": true
+   },
+   "land": false
+  },
+  {
+   "name": "-forgiveness +land",
+   "flags": {
+    "race": true,
+    "resources": true,
+    "migration": true,
+    "forgiveness": false,
+    "bellyOn": false,
+    "aging": false,
+    "selection": false,
+    "budding": false,
+    "leap": false
+   },
+   "land": true
+  },
+  {
+   "name": "+bellyOn +aging",
+   "flags": {
+    "race": true,
+    "resources": true,
+    "migration": true,
+    "forgiveness": true,
+    "bellyOn": true,
+    "aging": true,
+    "selection": false,
+    "budding": false,
+    "leap": false
+   },
+   "land": false
+  },
+  {
+   "name": "+bellyOn +selection",
+   "flags": {
+    "race": true,
+    "resources": true,
+    "migration": true,
+    "forgiveness": true,
+    "bellyOn": true,
+    "aging": false,
+    "selection": true,
+    "budding": false,
+    "leap": false
+   },
+   "land": false
+  },
+  {
+   "name": "+bellyOn +budding",
+   "flags": {
+    "race": true,
+    "resources": true,
+    "migration": true,
+    "forgiveness": true,
+    "bellyOn": true,
+    "aging": false,
+    "selection": false,
+    "budding": true,
+    "leap": false
+   },
+   "land": false
+  },
+  {
+   "name": "+bellyOn +leap",
+   "flags": {
+    "race": true,
+    "resources": true,
+    "migration": true,
+    "forgiveness": true,
+    "bellyOn": true,
+    "aging": false,
+    "selection": false,
+    "budding": false,
+    "leap": true
+   },
+   "land": false
+  },
+  {
+   "name": "+bellyOn +land",
+   "flags": {
+    "race": true,
+    "resources": true,
+    "migration": true,
+    "forgiveness": true,
+    "bellyOn": true,
+    "aging": false,
+    "selection": false,
+    "budding": false,
+    "leap": false
+   },
+   "land": true
+  },
+  {
+   "name": "+aging +selection",
+   "flags": {
+    "race": true,
+    "resources": true,
+    "migration": true,
+    "forgiveness": true,
+    "bellyOn": false,
+    "aging": true,
+    "selection": true,
+    "budding": false,
+    "leap": false
+   },
+   "land": false
+  },
+  {
+   "name": "+aging +budding",
+   "flags": {
+    "race": true,
+    "resources": true,
+    "migration": true,
+    "forgiveness": true,
+    "bellyOn": false,
+    "aging": true,
+    "selection": false,
+    "budding": true,
+    "leap": false
+   },
+   "land": false
+  },
+  {
+   "name": "+aging +leap",
+   "flags": {
+    "race": true,
+    "resources": true,
+    "migration": true,
+    "forgiveness": true,
+    "bellyOn": false,
+    "aging": true,
+    "selection": false,
+    "budding": false,
+    "leap": true
+   },
+   "land": false
+  },
+  {
+   "name": "+aging +land",
+   "flags": {
+    "race": true,
+    "resources": true,
+    "migration": true,
+    "forgiveness": true,
+    "bellyOn": false,
+    "aging": true,
+    "selection": false,
+    "budding": false,
+    "leap": false
+   },
+   "land": true
+  },
+  {
+   "name": "+selection +budding",
+   "flags": {
+    "race": true,
+    "resources": true,
+    "migration": true,
+    "forgiveness": true,
+    "bellyOn": false,
+    "aging": false,
+    "selection": true,
+    "budding": true,
+    "leap": false
+   },
+   "land": false
+  },
+  {
+   "name": "+selection +leap",
+   "flags": {
+    "race": true,
+    "resources": true,
+    "migration": true,
+    "forgiveness": true,
+    "bellyOn": false,
+    "aging": false,
+    "selection": true,
+    "budding": false,
+    "leap": true
+   },
+   "land": false
+  },
+  {
+   "name": "+selection +land",
+   "flags": {
+    "race": true,
+    "resources": true,
+    "migration": true,
+    "forgiveness": true,
+    "bellyOn": false,
+    "aging": false,
+    "selection": true,
+    "budding": false,
+    "leap": false
+   },
+   "land": true
+  },
+  {
+   "name": "+budding +leap",
+   "flags": {
+    "race": true,
+    "resources": true,
+    "migration": true,
+    "forgiveness": true,
+    "bellyOn": false,
+    "aging": false,
+    "selection": false,
+    "budding": true,
+    "leap": true
+   },
+   "land": false
+  },
+  {
+   "name": "+budding +land",
+   "flags": {
+    "race": true,
+    "resources": true,
+    "migration": true,
+    "forgiveness": true,
+    "bellyOn": false,
+    "aging": false,
+    "selection": false,
+    "budding": true,
+    "leap": false
+   },
+   "land": true
+  },
+  {
+   "name": "+leap +land",
+   "flags": {
+    "race": true,
+    "resources": true,
+    "migration": true,
+    "forgiveness": true,
+    "bellyOn": false,
+    "aging": false,
+    "selection": false,
+    "budding": false,
+    "leap": true
+   },
+   "land": true
+  }
+ ]
+}
