@@ -10,7 +10,7 @@ module.exports = async (env) => {
   await page.goto(URL_, { waitUntil: 'load' });
   const ev = (f, a) => page.evaluate(f, a);
   const traits = () => ev(() => JSON.stringify(sim.traits));
-  const valid = () => ev(() => [1, 2, 3, 4, 5].every(c => { const t = sim.traits[c]; return t.min >= 1 && t.max <= 10 && t.min <= t.max && t.belly >= 0 && t.belly <= BELLY_MAX && t.life >= 10 && t.life <= 100 && t.life % 5 === 0 && typeof t.raid === 'boolean'; }));
+  const valid = () => ev(() => [1, 2, 3, 4, 5].every(c => { const t = sim.traits[c]; return t.min >= 1 && t.max <= 10 && t.min <= t.max && t.belly >= 0 && t.belly <= BELLY_MAX && t.life >= 5 && t.life <= 15 && typeof t.raid === 'boolean'; }));
   const shown = () => ev(() => [1, 2, 3, 4, 5].every(c => { const t = sim.traits[c]; return +document.getElementById('min' + c).value === t.min && +document.getElementById('max' + c).value === t.max && +document.getElementById('belly' + c).value === t.belly && +document.getElementById('life' + c).value === t.life && document.getElementById('raid' + c).checked === t.raid; }));
   async function seek(turn) {
     await ev(t => { const s = document.getElementById('historyTurn'); s.value = t; s.dispatchEvent(new Event('input', { bubbles: true })); }, turn);

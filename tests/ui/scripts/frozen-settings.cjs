@@ -22,9 +22,9 @@ module.exports = async (env) => {
   ok(await allOpen('min') && await allOpen('max') && await allOpen('pool'), 'Matures in and In Randomize never freeze');
   await page.check('#aging');
   ok(await allOpen('life') && !(await headFrozen('Lifespan')), 'Old age on: Lifespan unfrozen');
-  await page.selectOption('#life3', '120');
+  await page.selectOption('#life3', '12');
   await page.uncheck('#aging');
-  ok(await allFrozen('life') && await page.inputValue('#life3') === '120' && await page.evaluate(() => sim.traits[3].life === 120), 'frozen again, value kept (Yellow 120)');
+  ok(await allFrozen('life') && await page.inputValue('#life3') === '12' && await page.evaluate(() => sim.traits[3].life === 12), 'frozen again, value kept (Yellow 12)');
   ok(await page.getAttribute('#life3', 'title') === 'Turn on Old age to set lifespans.', 'a frozen field says what to turn on');
   await page.check('#bellyOn'); ok(await allOpen('belly'), 'Endurance on: Endurance column unfrozen');
   await page.uncheck('#race'); ok(await allFrozen('raid') && await headFrozen('Raids'), 'Race off: Raids frozen');

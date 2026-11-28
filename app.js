@@ -472,7 +472,7 @@ for(const c of IDS){
   $('cultureRows').append(tr);
   const r=n=>Array.from({length:n},(_,k)=>k);
   options($('min'+c),r(10).map(k=>k+1));options($('max'+c),r(10).map(k=>k+1));
-  options($('belly'+c),r(BELLY_MAX+1),v=>(v/10).toFixed(1));options($('life'+c),r(LIFE_MAX/5).map(k=>(k+1)*5));
+  options($('belly'+c),r(BELLY_MAX+1),v=>(v/10).toFixed(1));options($('life'+c),r(LIFE_MAX).map(k=>k+1));
   for(const k of ['min','max','belly','life','raid'])$(k+c).onchange=()=>readTraits(c,k);
   $('pool'+c).onchange=()=>{
     const next=IDS.filter(k=>$('pool'+k).checked);
@@ -491,7 +491,7 @@ function setCultures(make){
 }
 const pick=(lo,hi)=>lo+Math.floor(Math.random()*(hi-lo+1));
 $('randomCultures').onclick=()=>{
-  setCultures(()=>{const min=pick(1,8);return {min,max:Math.min(10,min+pick(0,3)),raid:Math.random()<.7,belly:pick(0,BELLY_MAX),life:5*pick(2,20)}});
+  setCultures(()=>{const min=pick(1,8);return {min,max:Math.min(10,min+pick(0,3)),raid:Math.random()<.7,belly:pick(0,BELLY_MAX),life:pick(5,LIFE_MAX)}});
   hint('Each culture now has its own settings: see the Cultures table.',5000);
 };
 $('resetCultures').onclick=()=>{
@@ -581,8 +581,8 @@ canvas.onkeydown=e=>{
 const encodeTraits=t=>IDS.map(c=>[t[c].min,t[c].max,t[c].raid?1:0,t[c].belly,t[c].life].join('-')).join('.');
 function decodeTraits(text){
   const parts=String(text).split('.').map(p=>p.split('-').map(Number));
-  if(parts.length!==5||parts.some(p=>p.length!==5||!p.every(Number.isInteger)||p[0]<1||p[1]>10||p[0]>p[1]||p[3]<0||p[3]>6||p[4]<5||p[4]>LIFE_MAX||p[4]%5))throw new Error('traits');
-  const t={};IDS.forEach((c,k)=>{const p=parts[k];t[c]={min:p[0],max:p[1],raid:!!p[2],belly:Math.min(BELLY_MAX,p[3]),life:p[4]}});return t;
+  if(parts.length!==5||parts.some(p=>p.length!==5||!p.every(Number.isInteger)||p[0]<1||p[1]>10||p[0]>p[1]||p[3]<0||p[3]>6||p[4]<1||p[4]>200))throw new Error('traits');
+  const t={};IDS.forEach((c,k)=>{const p=parts[k];t[c]={min:p[0],max:p[1],raid:!!p[2],belly:Math.min(BELLY_MAX,p[3]),life:Math.min(LIFE_MAX,p[4])}});return t;
 }
 function encodeBoard(){
   let out='',prev='',run=0;

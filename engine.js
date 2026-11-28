@@ -9,7 +9,7 @@ const STRIDE = 8;      // per-site slot width in neighbor tallies (index = color
 const MUTATION = 0.2;  // chance per gene that a daughter differs from its parent by one step
 // Endurance (code names kept from the old Bellies rule): traits.belly and the gene gBelly hold a culture's endurance
 // in tenths (0..BELLY_MAX = 0.0..0.5); belly holds a cell's reserve in hundredths of a turn (0..RESERVE_CAP = 3 turns).
-const BELLY_MAX = 5, LIFE_MAX = 200;
+const BELLY_MAX = 5, LIFE_MAX = 15; // lifespan 1..15 turns: single cells live fast
 const RESERVE_CAP = 300, TURN = 100;
 // Color evolution: every cell carries a hue (0-359 degrees). Daughters inherit it and, half the time,
 // shift it by 3 degrees: three times in four up the wheel, once in four down, so colours travel round it. Cells whose hues differ by less than KIN degrees count as one culture.
