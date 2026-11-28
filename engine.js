@@ -31,6 +31,50 @@ function hueOutcome(h, hues, n) {
   return best < 0 || bestCount <= own || tie ? -1 : best;
 }
 
+// Gradual culture: the pentagon of worldviews. Five equal sectors around the vertices (in this order round
+// the pentagon: red, yellow, green, blue, white), each a PENT_N x PENT_N grid, so every culture owns the same
+// number of cells. A cell's position p is one of PENT_CELLS cells; its group is the culture of p's sector.
+const PENT_N = 5, PENT_CELLS = 5 * PENT_N * PENT_N;
+const PENT_ORDER = [1, 3, 4, 2, 5];
+const pentCell = (k, u, v) => (k * PENT_N + u) * PENT_N + v;
+const PENT_GROUP = new Uint8Array(PENT_CELLS), PENT_XY = [], PENT_VERTEX = new Uint8Array(CULTURES + 1);
+const pentNeighbors = Array.from({ length: PENT_CELLS }, () => []);
+const PENT_TOWARD = []; // PENT_TOWARD[c][p]: the next cell from p on a shortest path to culture c's vertex
+(function buildPentagon() {
+  const V = [], M = [];
+  for (let k = 0; k < 5; k++) { const a = -Math.PI / 2 + k * 2 * Math.PI / 5; V.push([Math.cos(a), Math.sin(a)]); }
+  for (let k = 0; k < 5; k++) M.push([(V[k][0] + V[(k + 1) % 5][0]) / 2, (V[k][1] + V[(k + 1) % 5][1]) / 2]);
+  const link = (a, b) => { if (a !== b && !pentNeighbors[a].includes(b)) { pentNeighbors[a].push(b); pentNeighbors[b].push(a); } };
+  for (let k = 0; k < 5; k++) {
+    // sector k is the kite centre - M[k-1] - V[k] - M[k]; u runs towards M[k-1], v towards M[k]
+    const A = M[(k + 4) % 5], B = M[k], P = V[k];
+    PENT_VERTEX[PENT_ORDER[k]] = pentCell(k, PENT_N - 1, PENT_N - 1);
+    for (let u = 0; u < PENT_N; u++) for (let v = 0; v < PENT_N; v++) {
+      const p = pentCell(k, u, v), s = (u + .5) / PENT_N, t = (v + .5) / PENT_N;
+      PENT_GROUP[p] = PENT_ORDER[k];
+      PENT_XY[p] = [s * A[0] + t * B[0] + s * t * (P[0] - A[0] - B[0]), s * A[1] + t * B[1] + s * t * (P[1] - A[1] - B[1])];
+      for (let du = -1; du <= 1; du++) for (let dv = -1; dv <= 1; dv++) {
+        const uu = u + du, vv = v + dv;
+        if (uu >= 0 && vv >= 0 && uu < PENT_N && vv < PENT_N) link(p, pentCell(k, uu, vv));
+      }
+    }
+    // the border centre - M[k] is row u = 0 of sector k and column v = 0 of sector k + 1
+    const next = (k + 1) % 5;
+    for (let j = 0; j < PENT_N; j++) for (let d = -1; d <= 1; d++)
+      if (j + d >= 0 && j + d < PENT_N) link(pentCell(k, 0, j), pentCell(next, j + d, 0));
+  }
+  for (let a = 0; a < 5; a++) for (let b = a + 1; b < 5; b++) link(pentCell(a, 0, 0), pentCell(b, 0, 0));
+  for (let c = 1; c <= CULTURES; c++) {
+    const dist = new Int16Array(PENT_CELLS).fill(-1), queue = [PENT_VERTEX[c]]; dist[PENT_VERTEX[c]] = 0;
+    for (let q = 0; q < queue.length; q++) for (const b of pentNeighbors[queue[q]]) if (dist[b] < 0) { dist[b] = dist[queue[q]] + 1; queue.push(b); }
+    PENT_TOWARD[c] = Uint8Array.from({ length: PENT_CELLS }, (_, p) => {
+      let best = p;
+      for (const b of pentNeighbors[p]) if (dist[b] < dist[best] || (dist[b] === dist[best] && best !== p && b < best)) best = b;
+      return best;
+    });
+  }
+})();
+
 // knights[i]: the eight sites an L-shaped step away (two along, one across), used by L-shaped reach;
 // knightAxes[i]: the opposite pairs among them.
 const neighbors = [], axes = [], knights = [], knightAxes = [];
@@ -95,7 +139,7 @@ function mulberry(seed) {
     return ((t ^ t >>> 14) >>> 0) / 4294967296;
   };
 }
-const SITE_ARRAYS = ['board','clocks','food','cap','ready','depleted','visits','fallow','belly','age','gMat','gBelly','ate','hue'];
+const SITE_ARRAYS = ['board','clocks','food','cap','ready','depleted','visits','fallow','belly','age','gMat','gBelly','ate','hue','shape','pos'];
 
 class Colony {
   // Wrap edges lives in the shared grid, so switching it rebuilds the neighbour tables.
@@ -104,7 +148,7 @@ class Colony {
   set wrap(on) { on = !!on; if (on !== WRAP) { WRAP = on; buildGrid(); if (this.landSeed !== null) this.setLand(this.landSeed); } }
   constructor() {
     this.race = this.resources = this.migration = this.forgiveness = true;
-    this.bellyOn = this.aging = this.selection = this.hueOn = this.budding = this.leap = false;
+    this.bellyOn = this.aging = this.selection = this.hueOn = this.budding = this.leap = this.gradual = false;
     this.traits = {};
     for (let c = 1; c <= CULTURES; c++) this.traits[c] = {min:3, max:6, raid:true, belly:2, life:60};
     this.cap = new Uint8Array(AREA).fill(CAPACITY); this.landSeed = null;
@@ -118,6 +162,7 @@ class Colony {
     this.visits = new Uint32Array(AREA); this.fallow = new Uint16Array(AREA);
     this.belly = new Uint8Array(AREA); this.age = new Uint16Array(AREA);
     this.gMat = new Uint8Array(AREA); this.gBelly = new Uint8Array(AREA); this.ate = new Uint8Array(AREA); this.hue = new Uint16Array(AREA);
+    this.shape = new Uint8Array(AREA); this.pos = new Uint8Array(AREA); // Gradual culture: origin and worldview
     this.season = this.turn = 0; this.layout = null;
     this.seed = Math.floor(Math.random()*4294967296);
     this.resetStats();
@@ -206,8 +251,8 @@ class Colony {
     if (c) {
       const m=this.mature(c);
       this.clocks[i]=this.gMat[i]=m; this.gBelly[i]=this.traits[c].belly; this.belly[i]=this.gBelly[i];
-      this.age[i]=0; this.ate[i]=0; this.hue[i]=BASE_HUE[c];
-    } else this.clocks[i]=this.belly[i]=this.age[i]=this.gMat[i]=this.gBelly[i]=this.ate[i]=this.hue[i]=0;
+      this.age[i]=0; this.ate[i]=0; this.hue[i]=BASE_HUE[c]; this.shape[i]=c; this.pos[i]=PENT_VERTEX[c];
+    } else this.clocks[i]=this.belly[i]=this.age[i]=this.gMat[i]=this.gBelly[i]=this.ate[i]=this.hue[i]=this.shape[i]=this.pos[i]=0;
     return true;
   }
   // Can a cell of culture c with this belly settle site i? Dead soil only with a belly reserve.
@@ -319,6 +364,7 @@ class Colony {
     const old=counts(this.board);
     const next=new Uint8Array(AREA), clocks=new Uint8Array(AREA), belly=new Uint8Array(AREA), age=new Uint16Array(AREA);
     const gMat=new Uint8Array(AREA), gBelly=new Uint8Array(AREA), ate=new Uint8Array(AREA), starved=new Uint8Array(AREA), hue=new Uint16Array(AREA);
+    const shape=new Uint8Array(AREA), pos=new Uint8Array(AREA);
     const around=new Uint16Array(8), aroundAt=new Int32Array(8);
     for(let i=0;i<AREA;i++){
       if(!this.board[i]){
@@ -329,19 +375,31 @@ class Colony {
         continue;
       }
       this.fallow[i]=0;
-      let c, h=this.hue[i];
+      let c, h=this.hue[i], sh=this.shape[i], ps=this.pos[i];
       if(this.hueOn){
         let n=0;
         for(const j of neighbors[i]) if(this.board[j]){ around[n]=this.hue[j]; aroundAt[n++]=j; }
         const r=hueOutcome(h,around,n);
         if(r===-2) c=0; else if(r===-1) c=this.board[i]; else { c=this.board[aroundAt[r]]; h=around[r]; } // adopt the neighbour's culture
+      } else if(this.gradual){
+        // Gradual culture: one step across the pentagon towards the majority, never a jump
+        const own=this.board[i], w=outcome(own,old,i*STRIDE);
+        if(!w) c=0;
+        else {
+          let goal=0;
+          if(w!==own) goal=w;
+          else { let rival=0; for(let k=1;k<=CULTURES;k++) if(k!==own) rival=Math.max(rival,old[i*STRIDE+k]); if(old[i*STRIDE+own]+1>rival) goal=own; }
+          if(goal) ps=PENT_TOWARD[goal][ps];
+          c=PENT_GROUP[ps];
+          if(c!==own) h=BASE_HUE[c]; // the hidden hue follows the culture, as in the instant mode
+        }
       } else {
         c=outcome(this.board[i],old,i*STRIDE);
-        if(c && c!==this.board[i]) h=BASE_HUE[c];
+        if(c && c!==this.board[i]){ h=BASE_HUE[c]; sh=c; ps=PENT_VERTEX[c]; }
       }
       if(c && this.aging && this.age[i]+1>=this.lifespan(c,this.gMat[i])){ c=0; this.stats.aged++; }
       if(c){
-        next[i]=c; hue[i]=h; clocks[i]=Math.max(0,this.clocks[i]-1);
+        next[i]=c; hue[i]=h; shape[i]=sh; pos[i]=ps; clocks[i]=Math.max(0,this.clocks[i]-1);
         age[i]=Math.min(65535,this.age[i]+1); gMat[i]=this.gMat[i]; gBelly[i]=this.gBelly[i]; belly[i]=this.belly[i]; ate[i]=this.ate[i];
         if(this.resources){
           const cap=this.selection?gBelly[i]:this.traits[c].belly;
@@ -388,6 +446,7 @@ class Colony {
         else if(next[j])this.stats.enemy++;
         else if(this.resources && this.depleted[j] && this.food[j])this.visits[j]++;
         next[j]=c; taken[j]=1; ate[j]=0; starved[j]=0;
+        shape[j]=shape[i]; pos[j]=pos[i];
         if(move){ clocks[j]=clocks[i]; age[j]=age[i]; gMat[j]=gMat[i]; gBelly[j]=gBelly[i]; belly[j]=belly[i]; hue[j]=hue[i]; }
         else {
           if(this.selection){ gMat[j]=this.mutate(gMat[i],1,10); gBelly[j]=this.mutate(gBelly[i],0,BELLY_MAX); clocks[j]=gMat[j]; }
@@ -400,12 +459,12 @@ class Colony {
       if(move)this.stats.moved++;
       if(bud){ this.stats.budded++; clocks[i]=this.selection?gMat[i]:this.mature(c); continue; } // the parent stays and matures again
       if(this.resources)this.leave(i);
-      next[i]=clocks[i]=belly[i]=age[i]=gMat[i]=gBelly[i]=ate[i]=hue[i]=0;
+      next[i]=clocks[i]=belly[i]=age[i]=gMat[i]=gBelly[i]=ate[i]=hue[i]=shape[i]=pos[i]=0;
     }
     // A hungry cell that stayed dies: always without bellies, otherwise only if it found nothing to eat.
     for(const i of hungry) if(next[i] && (!this.bellyOn || starved[i])){
-      this.leave(i); next[i]=clocks[i]=belly[i]=age[i]=gMat[i]=gBelly[i]=hue[i]=0;
+      this.leave(i); next[i]=clocks[i]=belly[i]=age[i]=gMat[i]=gBelly[i]=hue[i]=shape[i]=pos[i]=0;
     }
-    this.board=next;this.clocks=clocks;this.belly=belly;this.age=age;this.gMat=gMat;this.gBelly=gBelly;this.hue=hue;this.nhue=null;this.turn++;
+    this.board=next;this.clocks=clocks;this.belly=belly;this.age=age;this.gMat=gMat;this.gBelly=gBelly;this.hue=hue;this.shape=shape;this.pos=pos;this.nhue=null;this.turn++;
   }
 }

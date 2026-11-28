@@ -55,6 +55,13 @@ function hsl(h,s,l){ // to an [r,g,b] triple
   return [Math.round(255*f(0)),Math.round(255*f(8)),Math.round(255*f(4))];
 }
 const HUE_RGB=Array.from({length:360},(_,h)=>hsl(h,72,60)), HUE_CSS=HUE_RGB.map(([r,g,b])=>`rgb(${r},${g},${b})`);
+// Gradual culture: the colour of each pentagon cell, blended from the five vertex colours by closeness.
+const hexRGB=h=>[1,3,5].map(k=>parseInt(h.slice(k,k+2),16));
+const PENT_RGB=PENT_XY.map(([x,y])=>{
+  let w=0,acc=[0,0,0];
+  for(const c of IDS){const [vx,vy]=PENT_XY[PENT_VERTEX[c]],d=Math.hypot(x-vx,y-vy)+1e-3,k=1/d**3,rgb=hexRGB(CULT[c].color);w+=k;for(let j=0;j<3;j++)acc[j]+=rgb[j]*k}
+  return acc.map(v=>Math.round(v/w));
+}), PENT_CSS=PENT_RGB.map(([r,g,b])=>`rgb(${r},${g},${b})`);
 const BINS=36; // 10-degree slices of the colour wheel
 // Shades that lie within 30 degrees of each other (3 empty slices or fewer between them) form one colour group.
 function colorGroups(hist){
@@ -166,15 +173,16 @@ function drawBoard(){
     for(let n=0;n<=count;n++){const p=Math.round(n*unit)+.5;ctx.moveTo(p,0);ctx.lineTo(p,pixels);ctx.moveTo(0,p);ctx.lineTo(pixels,p)}
     ctx.stroke();
   }
-  const hueMode=sim.hueOn, cellImage=hueMode&&unit<4?ctx.createImageData(count,count):null, cellData=cellImage&&cellImage.data;
+  const hueMode=sim.hueOn, pent=!hueMode&&sim.gradual, cellImage=(hueMode||pent)&&unit<4?ctx.createImageData(count,count):null, cellData=cellImage&&cellImage.data;
   const n=[0,0,0,0,0,0],mat=[0,0,0,0,0,0],bel=[0,0,0,0,0,0],ages=[0,0,0,0,0,0];
   for(let i=0;i<AREA;i++){
     const c=sim.board[i];if(!c)continue;
     n[c]++;mat[c]+=sim.gMat[i];bel[c]+=sim.selection?sim.gBelly[i]:sim.traits[c].belly;ages[c]+=sim.age[i];
     const x=i%SIDE-originX,y=Math.floor(i/SIDE)-originY;
     if(x<0||y<0||x>=count||y>=count)continue;
-    if(hueMode&&unit<4){const k=(y*count+x)*4,rgb=HUE_RGB[sim.hue[i]];cellData[k]=rgb[0];cellData[k+1]=rgb[1];cellData[k+2]=rgb[2];cellData[k+3]=255}
+    if((hueMode||pent)&&unit<4){const k=(y*count+x)*4,rgb=pent?PENT_RGB[sim.pos[i]]:HUE_RGB[sim.hue[i]];cellData[k]=rgb[0];cellData[k+1]=rgb[1];cellData[k+2]=rgb[2];cellData[k+3]=255}
     else if(unit<4){ctx.fillStyle=CULT[c].color;ctx.fillRect(x*unit+.08*unit,y*unit+.08*unit,unit*.84,unit*.84)}
+    else if(pent)shape(ctx,sim.shape[i]||c,x*unit,y*unit,unit,PENT_CSS[sim.pos[i]]);
     else shape(ctx,c,x*unit,y*unit,unit,hueMode?HUE_CSS[sim.hue[i]]:null);
   }
   if(cellImage){
@@ -195,7 +203,7 @@ function drawBoard(){
 function describe(s){
   const c=sim.board[s],parts=['Site ('+(s%SIDE+1)+', '+(Math.floor(s/SIDE)+1)+')'];
   if(c){
-    parts.push(CULT[c].name+(sim.hueOn?' line, shade '+sim.hue[s]+'°':''),'Age '+sim.age[s]+(sim.aging?'/'+sim.lifespan(c,sim.gMat[s]):''));
+    parts.push(CULT[c].name+(sim.hueOn?' line, shade '+sim.hue[s]+'°':'')+(sim.gradual&&!sim.hueOn&&sim.shape[s]&&sim.shape[s]!==c?' (born '+CULT[sim.shape[s]].name+')':''),'Age '+sim.age[s]+(sim.aging?'/'+sim.lifespan(c,sim.gMat[s]):''));
     if(sim.bellyOn)parts.push('Belly '+sim.belly[s]+'/'+sim.bellyCap(s));
     if(sim.selection)parts.push('Maturity gene '+sim.gMat[s]);
   }else parts.push('Empty');
@@ -611,10 +619,11 @@ function applyHash(hash){
   if(!Number.isInteger(size)||size<MIN_SIDE||size>MAX_SIDE)throw new Error('size');
   if(size!==SIDE)setBoardSize(size,true);
   let flags=p.get('f')||'11110000';const traits=decodeTraits(p.get('t')||encodeTraits(sim.traits)),seed=Number(p.get('s'))>>>0;
-  if(!/^([01]{8,9}|[01]{11,12})$/.test(flags))throw new Error('flags');
+  if(!/^([01]{8,9}|[01]{11,13})$/.test(flags))throw new Error('flags');
   if(flags.length===8)flags=flags.slice(0,7)+'0'+flags[7]; // links made before New color (colour evolution)
   if(flags.length===9)flags=flags.slice(0,8)+'00'+flags[8]; // links made before Budding and L-shaped reach
   if(flags.length===11)flags=flags.slice(0,10)+'0'+flags[10]; // links made before Wrap edges
+  if(flags.length===12)flags=flags.slice(0,11)+'0'+flags[11]; // links made before Gradual culture
   const cells=p.has('b')?decodeBoard(p.get('b')):null;
   const used=p.has('p')?[...p.get('p')].map(Number):[1,2];
   if(!used.length||used.some(c=>!IDS.includes(c)))throw new Error('pool');

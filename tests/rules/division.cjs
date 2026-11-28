@@ -4,7 +4,7 @@ const ok = env.ok;
 const fs = require('fs'), vm = require('vm');
 const ctx = {Math, Uint8Array, Uint16Array, Uint32Array, Float32Array, console};
 vm.createContext(ctx);
-vm.runInContext(fs.readFileSync(env.engine, 'utf8') + ';this.Colony=Colony;this.SIDE=SIDE;this.neighbors=neighbors;', ctx);
+vm.runInContext(fs.readFileSync(env.engine, 'utf8') + ';this.Colony=Colony;this.SIDE=SIDE;this.neighbors=neighbors;this.P={N:PENT_N,CELLS:PENT_CELLS,GROUP:PENT_GROUP,VERTEX:PENT_VERTEX,TOWARD:PENT_TOWARD,nb:pentNeighbors};', ctx);
 const {Colony, SIDE} = ctx;
 const id = (x, y) => y * SIDE + x;
 const cells = s => s.board.reduce((a, v, i) => (v && a.push(i), a), []);
@@ -111,5 +111,42 @@ const lone = (setup, seed) => {
   land.wrap = false;
   ok(land.cap.every((c, i) => c === plain[i]), 'switching it back gives the original land');
   ok(ctx.neighbors[0].length === 3, 'switching Wrap edges off restores the plain edges');
+}
+
+// Gradual culture: the pentagon of worldviews
+{
+  const P = ctx.P, per = [0, 0, 0, 0, 0, 0];
+  for (let p = 0; p < P.CELLS; p++) per[P.GROUP[p]]++;
+  ok(per.slice(1).every(n => n === P.N * P.N), `every culture owns the same number of pentagon cells (${per.slice(1).join(', ')})`);
+  const stepsTo = (from, c) => { let p = from, n = 0; while (p !== P.VERTEX[c] && n < 99) { p = P.TOWARD[c][p]; n++; } return n; };
+  const d = [1, 2, 3, 4, 5].flatMap(a => [1, 2, 3, 4, 5].filter(b => b !== a).map(b => stepsTo(P.VERTEX[a], b)));
+  ok(d.every(x => x === d[0]), `every corner is equally far from every other (${d[0]} steps)`);
+  const s = new Colony(); s.wrap = false; s.resources = false; s.gradual = true;
+  const i = 100 * SIDE + 100;
+  s.paint(i, 1); s.clocks[i] = 50;
+  ok(s.shape[i] === 1 && s.pos[i] === P.VERTEX[1], 'a painted cell stands at its own corner');
+  // two blue neighbours: red takes one step towards blue, keeps its shape, stays red until it crosses into blue's sector
+  for (const j of [i - SIDE - 1, i + SIDE + 1]) { s.paint(j, 2); s.clocks[j] = 50; }
+  s.step();
+  ok(s.board[i] === 1 && s.shape[i] === 1 && s.pos[i] === P.TOWARD[2][P.VERTEX[1]], 'outnumbered, the cell takes one step towards the majority and keeps its culture for now');
+  let turns = 1;
+  while (s.board[i] === 1 && turns < 30) { s.step(); turns++; }
+  ok(s.board[i] === 2 && s.shape[i] === 1, `it joins Blue only after crossing into Blue's sector (${turns} turns), still shaped as Red`);
+  // alone, a cell walks back to its own corner
+  const t = new Colony(); t.resources = false; t.gradual = true; t.paint(i, 3); t.clocks[i] = 50;
+  t.pos[i] = P.TOWARD[1][P.TOWARD[1][P.VERTEX[3]]];
+  t.step(); t.step();
+  ok(t.pos[i] === P.VERTEX[3], 'alone (its own culture leads), a cell steps back to its own corner');
+  // daughters keep shape and worldview
+  const u = new Colony(); u.resources = false; u.gradual = true; u.seed = 5; u.paint(i, 4); u.clocks[i] = 0;
+  u.pos[i] = P.TOWARD[2][P.VERTEX[4]];
+  u.step();
+  const kids = Array.from(u.board).map((c, k) => c ? k : -1).filter(k => k >= 0);
+  ok(kids.length === 2 && kids.every(k => u.shape[k] === 4 && u.board[k] === 4), 'daughters keep their parent\'s shape and culture');
+  // instant mode: converting gives the new culture's shape and corner
+  const v = new Colony(); v.resources = false; v.paint(i, 1); v.clocks[i] = 50;
+  for (const j of [i - SIDE - 1, i + SIDE + 1]) { v.paint(j, 2); v.clocks[j] = 50; }
+  v.step();
+  ok(v.board[i] === 2 && v.shape[i] === 2 && v.pos[i] === P.VERTEX[2], 'Gradual culture off: a converted cell takes the new shape and corner at once');
 }
 };

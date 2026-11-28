@@ -60,7 +60,7 @@ module.exports = async ({ url, chrome, ok }) => {
   const p3 = await ctx.newPage(); await p3.goto(wrapLink.replace(/^.*?(?=#)/, url), { waitUntil: 'load' });
   ok(await p3.evaluate(() => sim.wrap && document.getElementById('wrap').checked && neighbors[0].length === 8), 'a link carries Wrap edges');
   await p3.close();
-  const p4 = await ctx.newPage(); await p4.goto(wrapLink.replace(/^.*?(?=#)/, url).replace(/f=([01]{10})[01]([01])/, 'f=$1$2'), { waitUntil: 'load' });
+  const p4 = await ctx.newPage(); await p4.goto(wrapLink.replace(/^.*?(?=#)/, url).replace(/f=([01]{10})[01]{2}([01])/, 'f=$1$2'), { waitUntil: 'load' });
   ok(await p4.evaluate(() => !sim.wrap && neighbors[0].length === 3), 'an older 11-flag link opens with Wrap edges off');
   await p4.close();
   await page.uncheck('#wrap');
