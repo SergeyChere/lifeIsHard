@@ -42,6 +42,6 @@ moment continues exactly like the original.
 seeking, replaying and branching after thinning and edits, Hand of God replays.
 
 **Browser** (`ui/ui.test.cjs`, scripts in `ui/scripts/`): drawing with the mouse, Randomize, Run, Pause, Step,
-Restart, New race, speeds ×1 to ×100 giving the same game, charts and table, rules switched mid-run, soil view,
+Restart, speeds ×1 to ×100 giving the same game, charts and table, rules switched mid-run, soil view,
 zoom and panning, Inspect, shared links, turn history, Hand of God, culture settings, frozen settings,
 info icons, board sizes from 10 × 10 to 200 × 200, the empty-board guard, painting on exhausted land, New color with its colour river and colour groups, no console errors, at 1440 and 1024 pixels wide.

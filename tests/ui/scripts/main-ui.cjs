@@ -57,10 +57,6 @@ async function run(label, viewport) {
   await page.click('#share');
   const layoutLink = await ev(() => navigator.clipboard.readText());
   ok(/l=\d+/.test(layoutLink) && !/b=/.test(layoutLink), 'Copy link for a randomized board uses the layout seed (short link: ' + layoutLink.split('#')[1].length + ' chars)');
-  await page.click('#reroll');
-  await page.click('#share');
-  const layoutLink2 = await ev(() => navigator.clipboard.readText());
-  ok(layoutLink2 !== layoutLink && layoutLink2.split('&s=')[0] === layoutLink.split('&s=')[0], 'New race changes only the race seed in the link');
   for (let k = 0; k < 25; k++) await page.click('#step');
   const layoutRun = await boardState();
 
@@ -185,7 +181,7 @@ async function run(label, viewport) {
   await page.uncheck('#bellyOn'); await page.uncheck('#aging'); await page.uncheck('#selection');
 
   // load links in a fresh page and verify exact reproduction
-  for (const [name, link, expect] of [['drawn', drawnLink, drawnRun], ['randomized', layoutLink2, layoutRun], ['varied land', landLink, landRun]]) {
+  for (const [name, link, expect] of [['drawn', drawnLink, drawnRun], ['randomized', layoutLink, layoutRun], ['varied land', landLink, landRun]]) {
     const p2 = await ctx.newPage(); const e2 = [];
     p2.on('pageerror', e => e2.push(String(e)));
     await p2.goto(link.replace(/^.*?(?=#)/, url.replace(/#.*$/, '')), { waitUntil: 'load' });

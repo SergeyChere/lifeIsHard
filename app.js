@@ -373,7 +373,6 @@ function draw(){
   const alive=sim.board.some(Boolean), why=sim.turn?'All cells have died. Restart, go back in Turn history, or draw new cells.':'Draw cells or press Randomize first.';
   $('run').disabled=!alive&&!running;$('step').disabled=!alive;
   for(const id of ['run','step'])if(alive)$(id).removeAttribute('title');else $(id).title=why;
-  $('reroll').disabled=!baseline.board.some(Boolean);
   $('status').textContent=seeking?'Seeking…':running?'Running':alive?'Paused':sim.turn?'All cells died':'Empty board';
   if(!seeking) syncTimeline(sim.turn);
   syncFrozen();
@@ -409,7 +408,6 @@ function restart(){
   baseline=start;sim.restore(start);timeline.reset(sim);resetTrace();showRules();draw();
 }
 $('rewind').onclick=restart;
-$('reroll').onclick=()=>{baseline.seed=Math.floor(Math.random()*4294967296);restart()};
 function fresh(random,layout){
   pause();
   if(random){sim.randomize(layout,pool.slice());baseLayout={layout:sim.layout,traits:copyTraits(),pool:pool.slice()}}
