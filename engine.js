@@ -33,15 +33,10 @@ function hueOutcome(h, hues, n) {
 
 // knights[i]: the eight sites an L-shaped step away (two along, one across), used by L-shaped reach;
 // knightAxes[i]: the opposite pairs among them.
-// shapes[i]: the 8 other ways to split (besides the 4 straight axes): the corners
-// up+right, up+left, down+right, down+left and the sides right+right-down, right+right-up,
-// left+left-down, left+left-up. No other pairs are allowed.
-const neighbors = [], axes = [], shapes = [], knights = [], knightAxes = [];
-const SHAPES = [[[0,-1],[1,0]],[[0,-1],[-1,0]],[[0,1],[1,0]],[[0,1],[-1,0]],
-  [[1,0],[1,1]],[[1,0],[1,-1]],[[-1,0],[-1,1]],[[-1,0],[-1,-1]]];
+const neighbors = [], axes = [], knights = [], knightAxes = [];
 const adjacent = (a, b) => Math.abs(a % SIDE - b % SIDE) <= 1 && Math.abs(Math.floor(a / SIDE) - Math.floor(b / SIDE)) <= 1;
 function buildGrid() {
-neighbors.length = 0; axes.length = 0; shapes.length = 0; knights.length = 0; knightAxes.length = 0;
+neighbors.length = 0; axes.length = 0; knights.length = 0; knightAxes.length = 0;
 for (let i = 0; i < AREA; i++) {
   const x = i % SIDE, y = Math.floor(i / SIDE);
   const at = (x, y) => x >= 0 && y >= 0 && x < SIDE && y < SIDE ? y * SIDE + x : -1;
@@ -51,11 +46,6 @@ for (let i = 0; i < AREA; i++) {
     if (a >= 0) neighbors[i].push(a);
     if (b >= 0) neighbors[i].push(b);
     if (a >= 0 && b >= 0) axes[i].push([a,b]);
-  }
-  shapes[i] = [];
-  for (const [[ax, ay], [bx, by]] of SHAPES) {
-    const a = at(x+ax,y+ay), b = at(x+bx,y+by);
-    if (a >= 0 && b >= 0) shapes[i].push([a,b]);
   }
   knights[i] = []; knightAxes[i] = [];
   for (const [dx, dy] of [[2,1],[1,2],[-1,2],[-2,1]]) {
@@ -236,14 +226,20 @@ class Colony {
     if (touchB >= 0) { t[c]++; if (board[touchB]) t[board[touchB]]--; }
     return outcome(c,t,0)===c;
   }
-  // Ways to split in two (CLAUDE.md): the 4 straight axes first, then the 8 corner and side shapes.
-  // With L-shaped reach, opposite knight steps join the straight ones. all: every allowed shape at once.
+  // Ways to split in two: pairs of safe sites, opposite pairs first. With L-shaped reach the sites
+  // an L-shaped step away count too.
+  // all: every pair, not only opposite ones first.
   splits(i,c,board,cnt,belly,all=false) {
     const safe=(a,b,touch)=>this.eligible(a,c,board,belly,i) && this.keeps(a,c,cnt,touch?b:-1,board,i);
-    const options=axes[i].filter(([a,b])=>safe(a,b,false)&&safe(b,a,false));
-    if(this.leap) for(const [a,b] of knightAxes[i]){ const touch=adjacent(a,b); if(safe(a,b,touch)&&safe(b,a,touch)) options.push([a,b]); }
-    if(!options.length || all)
-      for(const [a,b] of shapes[i]) if(safe(a,b,true)&&safe(b,a,true)) options.push([a,b]);
+    const options=all?[]:axes[i].filter(([a,b])=>safe(a,b,false)&&safe(b,a,false));
+    if(this.leap && !all) for(const [a,b] of knightAxes[i]){ const touch=adjacent(a,b); if(safe(a,b,touch)&&safe(b,a,touch)) options.push([a,b]); }
+    if(!options.length) {
+      const group=this.leap?neighbors[i].concat(knights[i]):neighbors[i];
+      for(let j=1;j<group.length;j++) for(let k=0;k<j;k++){
+        const a=group[k],b=group[j],touch=this.leap?adjacent(a,b):neighbors[a].includes(b);
+        if(safe(a,b,touch)&&safe(b,a,touch)) options.push([a,b]);
+      }
+    }
     return options;
   }
   // Ways to bud: one safe site for the daughter, where the parent, staying put, also keeps its culture.

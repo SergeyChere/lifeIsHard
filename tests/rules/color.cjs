@@ -46,8 +46,7 @@ ok(BASE_HUE[1] === 0 && BASE_HUE[5] === 280 && KIN === 30, 'cultures start at th
   const means = [];
   for (let t = 1; t <= 2400; t++) { s.step(); if (t % 400 === 0) { let cx = 0, cy = 0; for (let i = 0; i < AREA; i++) if (s.board[i]) { cx += Math.cos(s.hue[i] * Math.PI / 180); cy += Math.sin(s.hue[i] * Math.PI / 180); } means.push((Math.atan2(cy, cx) * 180 / Math.PI + 360) % 360); } }
   let travelled = 0, prev = 0; for (const m of means) { let d = m - prev; if (d < -180) d += 360; if (d > 180) d -= 360; travelled += d; prev = m; }
-  ok(travelled > 230, // was 270 before the 12-shape division rule (2026-11-28); the hidden rule is to be reworked
-     `in 2,400 turns the average shade travels ${Math.round(travelled)} degrees round the wheel`); }
+  ok(travelled > 270, `in 2,400 turns the average shade travels ${Math.round(travelled)} degrees round the wheel`); }
 
 // kinship decides alliances: a far shade of the same culture can be raided, a near one is protected
 for (const [shade, expect, label] of [[10, false, 'a kin shade (10 degrees) is protected from takeover'], [90, true, 'a shade 90 degrees away is foreign and can be taken']]) {

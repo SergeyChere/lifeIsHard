@@ -65,21 +65,18 @@ const lone = (setup, seed) => {
   ok(!s.board[i], 'a parent with 3 neighbours does not bud a 4th next to itself');
 }
 
-// Splitting uses only the 12 allowed shapes (CLAUDE.md): 4 straight, 4 corners, 4 sides
+// Splitting may use any pair of the 8 neighbours (all 28 shapes, CLAUDE.md), straight axes first
 {
   const key = (i, j) => [(j % SIDE) - (i % SIDE), Math.floor(j / SIDE) - Math.floor(i / SIDE)].join(',');
   const pair = (a, b) => [a, b].sort().join(' ');
-  const allowed = new Set([['-1,0','1,0'],['0,-1','0,1'],['1,-1','-1,1'],['-1,-1','1,1'],
-    ['0,-1','1,0'],['0,-1','-1,0'],['0,1','1,0'],['0,1','-1,0'],
-    ['1,0','1,1'],['1,0','1,-1'],['-1,0','-1,1'],['-1,0','-1,-1']].map(([a, b]) => pair(a, b)));
   const seen = new Set(); let bad = 0;
   for (const setup of [{}, {resources: false}, {race: false}, {budding: true}, {budding: true, resources: false}]) {
     const s = new Colony(); Object.assign(s, setup); s.randomize(31);
     const plain = s.division.bind(s);
-    s.division = (i, ...rest) => { const r = plain(i, ...rest); if (r && !r[1]) { const p = pair(key(i, r[0][0]), key(i, r[0][1])); seen.add(p); if (!allowed.has(p)) bad++; } return r; };
+    s.division = (i, ...rest) => { const r = plain(i, ...rest); if (r && !r[1]) { const [a, b] = r[0]; if (far(i, a) !== 1 || far(i, b) !== 1 || a === b) bad++; seen.add(pair(key(i, a), key(i, b))); } return r; };
     for (let t = 0; t < 60; t++) s.step();
   }
-  ok(bad === 0, `splits use only the 12 allowed shapes (${bad} other)`);
-  ok(seen.size === 12, `all 12 shapes occur in play (${seen.size})`);
+  ok(bad === 0, 'both daughters always land on two different neighbours of the parent');
+  ok(seen.size === 28, `all 28 shapes occur in play (${seen.size})`);
 }
 };

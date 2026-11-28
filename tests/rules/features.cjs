@@ -1,4 +1,4 @@
-// Soil forgiveness; culture traits; layout seeds.
+// Defaults reproduce the original engine; soil forgiveness; culture traits; layout seeds.
 // Run through tests/engine.test.cjs.
 module.exports = (env) => {
 const ok = env.ok;
@@ -9,12 +9,20 @@ function load(path) {
   vm.runInContext(fs.readFileSync(path, 'utf8') + ';this.Colony=Colony;this.SIDE=SIDE;this.AREA=AREA;', ctx);
   return ctx;
 }
-const N = load(env.engine);
+const N = load(env.engine), O = load(env.original);
 const {SIDE, AREA} = N;
 const id = (x, y) => y * SIDE + x;
 
-// The comparison with the original engine ended on 2026-11-28: CLAUDE.md now allows only 12 split
-// shapes, while the original engine allowed any pair of neighbours when no straight pair fitted.
+// identical to the original engine with forgiveness off (forgiveness only acts after 20 fallow turns)
+for (const flags of [{race:true,resources:true,migration:true},{race:false,resources:true,migration:false},{race:true,resources:false,migration:true}]) {
+  const a = new N.Colony(), b = new O.Colony();
+  Object.assign(a, flags, {forgiveness:false}); Object.assign(b, flags);
+  a.seed = b.seed = 123456789;
+  for (let i = 0; i < AREA; i++) if ((i * 2654435761 >>> 0) % 7 === 0) { const c = 1 + (i % 2); a.paint(i, c); b.paint(i, c); }
+  let same = true;
+  for (let t = 0; t < 120 && same; t++) { a.step(); b.step(); same = a.board.join() === b.board.join() && a.food.join() === b.food.join() && a.visits.join() === b.visits.join(); }
+  ok(same, `defaults reproduce the original engine for 120 turns ${JSON.stringify(flags)}`);
+}
 
 // forgiveness: one return is erased after 20 turns at full food
 {
