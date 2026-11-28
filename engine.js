@@ -1,5 +1,7 @@
-const SIDE = 200;
-const AREA = SIDE * SIDE;
+// The board is SIDE x SIDE sites: 200 by default, any size from 10 to 200 (see setSide).
+let SIDE = 200;
+let AREA = SIDE * SIDE;
+const MIN_SIDE = 10, MAX_SIDE = 200;
 const CAPACITY = 10;   // most food a site can hold
 const FORGIVE = 20;    // turns at full food that erase one return from a site's history
 const CULTURES = 5;    // 1 red, 2 blue, 3 yellow, 4 green, 5 white
@@ -30,6 +32,8 @@ function hueOutcome(h, hues, n) {
 }
 
 const neighbors = [], axes = [];
+function buildGrid() {
+neighbors.length = 0; axes.length = 0;
 for (let i = 0; i < AREA; i++) {
   const x = i % SIDE, y = Math.floor(i / SIDE);
   const at = (x, y) => x >= 0 && y >= 0 && x < SIDE && y < SIDE ? y * SIDE + x : -1;
@@ -40,6 +44,14 @@ for (let i = 0; i < AREA; i++) {
     if (b >= 0) neighbors[i].push(b);
     if (a >= 0 && b >= 0) axes[i].push([a,b]);
   }
+}
+}
+buildGrid();
+// Changes the board size for every game on the page; a Colony then needs resize() to match.
+function setSide(n) {
+  n = Math.max(MIN_SIDE, Math.min(MAX_SIDE, Math.round(n)));
+  if (n === SIDE) return;
+  SIDE = n; AREA = n * n; buildGrid();
 }
 
 // cnt[base+k] = neighbors of culture k (the cell itself excluded).
@@ -92,6 +104,14 @@ class Colony {
     this.seed = Math.floor(Math.random()*4294967296);
     this.resetStats();
   }
+  // A new empty board of n x n sites (land of the same seed is drawn again at the new size).
+  resize(n) {
+    setSide(n);
+    const seed = this.landSeed;
+    this.cap = new Uint8Array(AREA).fill(CAPACITY); this.landSeed = null;
+    this.clear();
+    if (seed !== null) this.setLand(seed);
+  }
   resetStats() { this.stats = { contested:0, own:0, enemy:0, moved:0, aged:0 }; }
   roll(n) {
     this.seed = (Math.imul(this.seed,1664525)+1013904223)>>>0;
@@ -120,7 +140,8 @@ class Colony {
     if (seed === null) { this.landSeed = null; this.cap.fill(CAPACITY); return; }
     this.landSeed = seed >>> 0;
     const random = mulberry(this.landSeed), v = new Float32Array(AREA);
-    for (const [cell, weight] of [[40, .6], [14, .3], [5, .1]]) {
+    for (const [size, weight] of [[40, .6], [14, .3], [5, .1]]) {
+      const cell = Math.max(2, Math.round(size * SIDE / 200)); // regions keep their share of a smaller board
       const n = Math.ceil(SIDE/cell)+2, grid = Float32Array.from({length:n*n}, random);
       const smooth = t => t*t*(3-2*t);
       for (let i=0;i<AREA;i++) {

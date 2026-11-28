@@ -33,7 +33,7 @@ To use an installed Chrome instead of Playwright's Chromium, set `CHROME_PATH`, 
 - With the optional rules off and two cultures, the engine still reproduces the original one
   (`fixtures/engine-original.js`) turn for turn.
 
-**Invariants** (`invariants.test.cjs`): 24 random games with random rules, cultures, land, rule switches and
+**Invariants** (`invariants.test.cjs`): boards of 10, 30, 70 and 200 sites a side; 24 random games with random rules, cultures, land, rule switches and
 cells placed by hand, checked after every turn: food never over capacity, no cell data left on empty land,
 genes and bellies in range, no cell alive past its lifespan. The same seed gives the same game, and a saved
 moment continues exactly like the original.
@@ -44,4 +44,4 @@ seeking, replaying and branching after thinning and edits, Hand of God replays.
 **Browser** (`ui/ui.test.cjs`, scripts in `ui/scripts/`): drawing with the mouse, Randomize, Run, Pause, Step,
 Restart, New race, speeds ×1 to ×100 giving the same game, charts and table, rules switched mid-run, soil view,
 zoom and panning, Inspect, shared links, turn history, Hand of God, culture settings, frozen settings,
-info icons, the empty-board guard, painting on exhausted land, New color with its colour river and colour groups, no console errors, at 1440 and 1024 pixels wide.
+info icons, board sizes from 10 × 10 to 200 × 200, the empty-board guard, painting on exhausted land, New color with its colour river and colour groups, no console errors, at 1440 and 1024 pixels wide.

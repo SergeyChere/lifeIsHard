@@ -91,3 +91,31 @@ test('nothing happens on an empty board except the soil recovering', () => {
   assert.equal(sim.board.some(Boolean), false);
   assert.ok(sim.food.every((f, i) => f === sim.cap[i]));
 });
+
+test('small boards: any size from 10 to 200 plays by the same laws', () => {
+  try {
+    for (const size of [10, 30, 70]) {
+      const sim = new Colony();
+      sim.resize(size);
+      assert.equal(SIDE, size); assert.equal(AREA, size * size); assert.equal(sim.board.length, size * size);
+      assert.equal(neighbors[0].length, 3, 'a corner has 3 neighbours');
+      assert.equal(neighbors[size + 1].length, 8, 'an inner site has 8 neighbours');
+      for (const seed of [1, 2, 3]) {
+        const {sim: game, random} = randomGame(seed * 7 + size);
+        assert.equal(game.board.length, size * size);
+        for (let turn = 1; turn <= 80; turn++) {
+          game.step(); checkLaws(game, `${size} x ${size}, game ${seed}, turn ${turn}`);
+          if (random() < 0.05) for (let k = 0; k < 5; k++) game.paint(Math.floor(random() * AREA), 1 + Math.floor(random() * CULTURES));
+        }
+        const copy = restoreCheckpoint(checkpoint(game));
+        for (let t = 0; t < 20; t++) { game.step(); copy.step(); }
+        assert.deepEqual(copy.board, game.board, `${size} x ${size}: a saved moment continues exactly`);
+      }
+      const land = new Colony(); land.setLand(42);
+      assert.ok(land.cap.some(c => c === 0) && land.cap.some(c => c === CAPACITY), `${size} x ${size}: varied land still has barren and rich sites`);
+    }
+    const back = new Colony(); back.resize(200);
+    assert.equal(AREA, 40000);
+    assert.throws(() => { const a = new Colony(); a.resize(5); if (SIDE !== MIN_SIDE) throw new Error('clamped'); throw new Error('ok'); }, /ok/, 'sizes below 10 are raised to 10');
+  } finally { setSide(200); }
+});

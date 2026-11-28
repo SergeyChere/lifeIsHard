@@ -4,8 +4,11 @@ const timeline=new TurnHistory();
 const $=id=>document.getElementById(id);
 const canvas=$('board'), ctx=canvas.getContext('2d');
 const soil=document.createElement('canvas'); soil.width=soil.height=SIDE;
-const soilCtx=soil.getContext('2d'), soilImage=soilCtx.createImageData(SIDE,SIDE);
-const zoomLevels=[1,2,4,10,20];
+const soilCtx=soil.getContext('2d');
+let soilImage=soilCtx.createImageData(SIDE,SIDE);
+// zoom levels that still show at least 5 sites across
+const zoomChoices=()=>[1,2,4,10,20].filter(z=>SIDE/z>=5);
+let zoomLevels=zoomChoices();
 const CULT=[null,
   {name:'Red',color:'#ff605c',key:'R'},{name:'Blue',color:'#519fff',key:'B'},{name:'Yellow',color:'#d9a514',key:'Y'},
   {name:'Green',color:'#12b394',key:'G'},{name:'White',color:'#e9edea',key:'W'}];
@@ -152,6 +155,7 @@ function drawBoard(){
   if(canvas.width!==pixels||canvas.height!==pixels)canvas.width=canvas.height=pixels;
   const count=span(), unit=pixels/count;
   if($('soil').checked){
+    if(soil.width!==SIDE){soil.width=soil.height=SIDE;soilImage=soilCtx.createImageData(SIDE,SIDE)}
     const d=soilImage.data;
     for(let i=0;i<AREA;i++){const t=sim.food[i]/CAPACITY,k=i*4;d[k]=10+44*t;d[k+1]=10+40*t;d[k+2]=10+34*t;d[k+3]=255}
     soilCtx.putImageData(soilImage,0,0);
@@ -361,7 +365,7 @@ function draw(){
   drawBoard();
   if(chartsDirty)drawCharts();
   if(!running||performance.now()-tableTime>500)renderTable();
-  $('speed').textContent=speed+'×';$('zoom').textContent=zoomLevels[zoomIndex]+'×';
+  $('speed').textContent=speed+'×';$('zoom').textContent=zoomLevels[zoomIndex]+'×';$('dims').textContent=SIDE+' × '+SIDE;$('boardSize').value=String(SIDE);
   $('in').disabled=zoomIndex===zoomLevels.length-1;$('out').disabled=zoomIndex===0;
   $('slower').disabled=speed===1;$('faster').disabled=speed===100;
   $('run').textContent=running?'Pause':'Run';
@@ -391,6 +395,12 @@ function animate(now){
 }
 $('run').onclick=()=>{if(running)pause();else{if(!sim.board.some(Boolean))return;running=true;due=performance.now()+160/speed;frame=requestAnimationFrame(animate)}draw()};
 $('step').onclick=()=>{pause();if(sim.board.some(Boolean))advance();draw()};
+// A new board size is a new world: an empty board of that size, fresh history.
+function setBoardSize(n,quiet){
+  pause();sim.resize(n);zoomLevels=zoomChoices();zoomIndex=0;originX=originY=0;selected=null;
+  fresh(false);
+  if(!quiet)hint('New empty '+SIDE+' × '+SIDE+' board: draw cells or press Randomize.',5000);
+}
 function snapshot(){sim.turn=0;sim.resetStats();baseline=sim.snapshot();timeline.reset(sim);resetTrace()}
 function restart(){
   pause();
@@ -406,7 +416,10 @@ function fresh(random,layout){
   else{sim.clear();baseLayout=null}
   selected=null;moveView((SIDE-span())/2,(SIDE-span())/2);snapshot();draw();
 }
-$('clear').onclick=()=>fresh(false);$('random').onclick=()=>fresh(true);
+$('clear').onclick=()=>fresh(false);
+for(let n=MIN_SIDE;n<=MAX_SIDE;n+=10)$('boardSize').add(new Option(n+' × '+n,String(n)));
+$('boardSize').value=String(SIDE);
+$('boardSize').onchange=e=>setBoardSize(Number(e.target.value));$('random').onclick=()=>fresh(true);
 function changeSpeed(up){speed=bound(up?speed*10:speed/10,1,100);due=performance.now()+160/speed;draw()}
 $('slower').onclick=()=>changeSpeed(false);$('faster').onclick=()=>changeSpeed(true);
 
@@ -588,6 +601,7 @@ function linkHash(start){
   const p=new URLSearchParams();
   p.set('f',FLAGS.map(f=>sim[f]?1:0).join('')+(sim.landSeed!==null?1:0));p.set('t',encodeTraits(sim.traits));p.set('s',String(baseline.seed));
   if(start.landSeed!==null)p.set('g',String(start.landSeed));
+  if(SIDE!==200)p.set('n',String(SIDE));
   if(baseLayout && start===baseline){p.set('l',String(baseLayout.layout));p.set('lt',encodeTraits(baseLayout.traits));p.set('p',baseLayout.pool.join(''))}
   else p.set('b',encodeBoard());
   return p.toString();
@@ -595,6 +609,9 @@ function linkHash(start){
 function applyHash(hash){
   const p=new URLSearchParams(hash.replace(/^#/,''));
   if(!p.has('s')||!(p.has('l')||p.has('b')))return false;
+  const size=p.has('n')?Number(p.get('n')):200;
+  if(!Number.isInteger(size)||size<MIN_SIDE||size>MAX_SIDE)throw new Error('size');
+  if(size!==SIDE)setBoardSize(size,true);
   let flags=p.get('f')||'11110000';const traits=decodeTraits(p.get('t')||encodeTraits(sim.traits)),seed=Number(p.get('s'))>>>0;
   if(!/^[01]{8,9}$/.test(flags))throw new Error('flags');
   if(flags.length===8)flags=flags.slice(0,7)+'0'+flags[7]; // links made before New color (colour evolution)

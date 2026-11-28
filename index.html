@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#111417"><title>Colony Field</title><link rel="icon" href="data:,"><link rel="stylesheet" href="./style.css?v=20261127.18"><script defer src="./engine.js?v=20261127.18"></script><script defer src="./timeline.js?v=20261127.18"></script><script defer src="./app.js?v=20261127.18"></script></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#111417"><title>Colony Field</title><link rel="icon" href="data:,"><link rel="stylesheet" href="./style.css?v=20261127.19"><script defer src="./engine.js?v=20261127.19"></script><script defer src="./timeline.js?v=20261127.19"></script><script defer src="./app.js?v=20261127.19"></script></head>
 <body><main>
 <header><h1>Colony Field</h1><span id="status">Paused</span></header>
 <div class="layout"><section class="field">
-<div class="readings"><span>Turn <b id="turn">0</b></span><span id="counts"></span><span id="groupsReading" hidden>Color groups <b id="groups">0</b></span><span class="dims">200 × 200</span></div>
+<div class="readings"><span>Turn <b id="turn">0</b></span><span id="counts"></span><span id="groupsReading" hidden>Color groups <b id="groups">0</b></span><span class="dims" id="dims">200 × 200</span></div>
 <canvas id="board" tabindex="0" aria-label="Colony board. Use arrow keys to move the cursor and Space to use the selected tool."></canvas>
 <p id="detail"></p>
 <div class="timeline">
@@ -27,6 +27,7 @@
 <div class="row"><span>Speed</span><div><button id="slower" aria-label="Slow down tenfold">÷10</button><output id="speed">1×</output><button id="faster" aria-label="Speed up tenfold">×10</button></div></div>
 <div class="row"><span>Zoom</span><div><button id="out" aria-label="Zoom out">−</button><output id="zoom">1×</output><button id="in" aria-label="Zoom in">+</button></div></div></section>
 <section><h2>Board</h2><div class="buttons"><button id="random">Randomize</button><button id="clear">Clear</button><button id="reroll">New race</button><button id="share">Copy link</button></div>
+<div class="row size-row"><span>Board size <button type="button" class="info" aria-label="About Board size" data-tip="How many sites the board has on each side, from 10 × 10 to 200 × 200. Small boards are quick to set up and watch, for your own experiments. Changing the size starts a new empty board.">i</button></span><select id="boardSize" aria-label="Board size"></select></div>
 <div class="tools" role="group" aria-label="Board tools"><button data-tool="1" aria-pressed="true">Red</button><button data-tool="2">Blue</button><button data-tool="3">Yellow</button><button data-tool="4">Green</button><button data-tool="5">White</button><button data-tool="0">Erase</button><button data-tool="inspect">Inspect</button></div>
 <p id="hint"></p>
 <div class="rule"><label><input type="checkbox" id="soil"> Show soil</label><button type="button" class="info" aria-label="About Show soil" data-tip="Shades every site by the food it holds: dark is empty, light is full.">i</button></div></section>

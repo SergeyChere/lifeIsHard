@@ -138,12 +138,13 @@ function unpackFields(fields, bytes, keys = SITE_ARRAYS) {
 const landCache = new Map();
 function landFor(seed) {
   if (seed === null) return null;
-  if (!landCache.has(seed)) {
+  const key = SIDE + ':' + seed;
+  if (!landCache.has(key)) {
     const ground = new Colony(); ground.setLand(seed);
     if (landCache.size > 8) landCache.delete(landCache.keys().next().value);
-    landCache.set(seed, ground.cap);
+    landCache.set(key, ground.cap);
   }
-  return landCache.get(seed);
+  return landCache.get(key);
 }
 function capMatchesSeed(sim) {
   const land = landFor(sim.landSeed);
