@@ -138,7 +138,7 @@ function unpackFields(fields, bytes, keys = SITE_ARRAYS) {
 const landCache = new Map();
 function landFor(seed) {
   if (seed === null) return null;
-  const key = SIDE + ':' + seed;
+  const key = SIDE + ':' + WRAP + ':' + seed;
   if (!landCache.has(key)) {
     const ground = new Colony(); ground.setLand(seed);
     if (landCache.size > 8) landCache.delete(landCache.keys().next().value);
@@ -169,6 +169,7 @@ function checkpoint(sim) {
 
 function restoreCheckpoint(point) {
   const sim = new Colony();
+  sim.wrap = point.rules.wrap; // the land of a seed depends on Wrap edges
   if (!point.ownCap) { const land = landFor(point.landSeed); if (land) sim.cap.set(land); else sim.cap.fill(CAPACITY); }
   unpackFields(sim, point.bytes, point.ownCap ? SITE_ARRAYS : PACKED_WITHOUT_CAP);
   for (let i = 0; i < AREA; i++) if (sim.ready[i]) sim.ready[i] += point.season;

@@ -100,7 +100,16 @@ const lone = (setup, seed) => {
   let across = false;
   for (let k = 0; k < 20 && !across; k++) { t.step(); across = t.board.some((v, i) => v && (i % SIDE === SIDE - 1 || Math.floor(i / SIDE) === SIDE - 1)); }
   ok(across, 'daughters can land across the edge');
-  s.wrap = false;
+  // Varied land on a torus is seamless: across the joined edges it changes as gently as inside
+  const land = new Colony(); land.wrap = false; land.setLand(4242); const plain = land.cap.slice();
+  land.wrap = true;
+  let seam = 0, inner = 0;
+  for (let y = 0; y < SIDE; y++) { seam += Math.abs(land.cap[y * SIDE] - land.cap[y * SIDE + SIDE - 1]); inner += Math.abs(land.cap[y * SIDE + 100] - land.cap[y * SIDE + 99]); }
+  for (let x = 0; x < SIDE; x++) seam += Math.abs(land.cap[x] - land.cap[(SIDE - 1) * SIDE + x]);
+  ok(seam <= 3 * inner, `Wrap edges: land flows over the joined edges (seam ${seam}, an inner line ${inner})`);
+  ok(land.cap.some((c, i) => c !== plain[i]) && land.landSeed === 4242, 'switching Wrap edges redraws the same land seed to suit the edges');
+  land.wrap = false;
+  ok(land.cap.every((c, i) => c === plain[i]), 'switching it back gives the original land');
   ok(ctx.neighbors[0].length === 3, 'switching Wrap edges off restores the plain edges');
 }
 };

@@ -100,7 +100,8 @@ const SITE_ARRAYS = ['board','clocks','food','cap','ready','depleted','visits','
 class Colony {
   // Wrap edges lives in the shared grid, so switching it rebuilds the neighbour tables.
   get wrap() { return WRAP; }
-  set wrap(on) { on = !!on; if (on !== WRAP) { WRAP = on; buildGrid(); } }
+  // With Varied land on, the same land seed is redrawn to suit the new edges (seamless on a torus).
+  set wrap(on) { on = !!on; if (on !== WRAP) { WRAP = on; buildGrid(); if (this.landSeed !== null) this.setLand(this.landSeed); } }
   constructor() {
     this.race = this.resources = this.migration = this.forgiveness = true;
     this.bellyOn = this.aging = this.selection = this.hueOn = this.budding = this.leap = false;
@@ -158,12 +159,16 @@ class Colony {
     this.landSeed = seed >>> 0;
     const random = mulberry(this.landSeed), v = new Float32Array(AREA);
     for (const [size, weight] of [[40, .6], [14, .3], [5, .1]]) {
-      const cell = Math.max(2, Math.round(size * SIDE / 200)); // regions keep their share of a smaller board
-      const n = Math.ceil(SIDE/cell)+2, grid = Float32Array.from({length:n*n}, random);
+      let cell = Math.max(2, Math.round(size * SIDE / 200)); // regions keep their share of a smaller board
+      // Wrap edges: the noise lattice repeats exactly once across the board, so land flows over the joined edges.
+      const period = WRAP ? Math.max(2, Math.round(SIDE / cell)) : 0;
+      if (WRAP) cell = SIDE / period;
+      const n = WRAP ? period : Math.ceil(SIDE/cell)+2, grid = Float32Array.from({length:n*n}, random);
       const smooth = t => t*t*(3-2*t);
       for (let i=0;i<AREA;i++) {
         const x=(i%SIDE)/cell, y=Math.floor(i/SIDE)/cell, gx=Math.floor(x), gy=Math.floor(y);
-        const fx=smooth(x-gx), fy=smooth(y-gy), g=(a,b)=>grid[(gy+b)*n+gx+a];
+        const fx=smooth(x-gx), fy=smooth(y-gy);
+        const g = WRAP ? (a,b)=>grid[((gy+b)%n)*n+(gx+a)%n] : (a,b)=>grid[(gy+b)*n+gx+a];
         v[i] += weight*((g(0,0)*(1-fx)+g(1,0)*fx)*(1-fy)+(g(0,1)*(1-fx)+g(1,1)*fx)*fy);
       }
     }
