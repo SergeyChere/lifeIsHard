@@ -34,12 +34,16 @@ function hueOutcome(h, hues, n) {
 // knights[i]: the eight sites an L-shaped step away (two along, one across), used by L-shaped reach;
 // knightAxes[i]: the opposite pairs among them.
 const neighbors = [], axes = [], knights = [], knightAxes = [];
-const adjacent = (a, b) => Math.abs(a % SIDE - b % SIDE) <= 1 && Math.abs(Math.floor(a / SIDE) - Math.floor(b / SIDE)) <= 1;
+// WRAP: Wrap edges — the board is a torus (right edge joins the left, top joins the bottom).
+let WRAP = false;
+const wrapGap = d => { d = Math.abs(d); return WRAP ? Math.min(d, SIDE - d) : d; };
+const adjacent = (a, b) => wrapGap(a % SIDE - b % SIDE) <= 1 && wrapGap(Math.floor(a / SIDE) - Math.floor(b / SIDE)) <= 1;
 function buildGrid() {
 neighbors.length = 0; axes.length = 0; knights.length = 0; knightAxes.length = 0;
 for (let i = 0; i < AREA; i++) {
   const x = i % SIDE, y = Math.floor(i / SIDE);
-  const at = (x, y) => x >= 0 && y >= 0 && x < SIDE && y < SIDE ? y * SIDE + x : -1;
+  const at = (x, y) => WRAP ? ((y + SIDE) % SIDE) * SIDE + (x + SIDE) % SIDE
+    : x >= 0 && y >= 0 && x < SIDE && y < SIDE ? y * SIDE + x : -1;
   neighbors[i] = []; axes[i] = [];
   for (const [dx, dy] of [[1,0],[0,1],[1,1],[1,-1]]) {
     const a = at(x+dx,y+dy), b = at(x-dx,y-dy);
@@ -94,6 +98,9 @@ function mulberry(seed) {
 const SITE_ARRAYS = ['board','clocks','food','cap','ready','depleted','visits','fallow','belly','age','gMat','gBelly','ate','hue'];
 
 class Colony {
+  // Wrap edges lives in the shared grid, so switching it rebuilds the neighbour tables.
+  get wrap() { return WRAP; }
+  set wrap(on) { on = !!on; if (on !== WRAP) { WRAP = on; buildGrid(); } }
   constructor() {
     this.race = this.resources = this.migration = this.forgiveness = true;
     this.bellyOn = this.aging = this.selection = this.hueOn = this.budding = this.leap = false;

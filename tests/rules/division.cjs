@@ -4,7 +4,7 @@ const ok = env.ok;
 const fs = require('fs'), vm = require('vm');
 const ctx = {Math, Uint8Array, Uint16Array, Uint32Array, Float32Array, console};
 vm.createContext(ctx);
-vm.runInContext(fs.readFileSync(env.engine, 'utf8') + ';this.Colony=Colony;this.SIDE=SIDE;', ctx);
+vm.runInContext(fs.readFileSync(env.engine, 'utf8') + ';this.Colony=Colony;this.SIDE=SIDE;this.neighbors=neighbors;', ctx);
 const {Colony, SIDE} = ctx;
 const id = (x, y) => y * SIDE + x;
 const cells = s => s.board.reduce((a, v, i) => (v && a.push(i), a), []);
@@ -78,5 +78,29 @@ const lone = (setup, seed) => {
   }
   ok(bad === 0, 'both daughters always land on two different neighbours of the parent');
   ok(seen.size === 28, `all 28 shapes occur in play (${seen.size})`);
+}
+
+// Wrap edges: the board becomes a torus
+{
+  const s = new Colony();
+  ok(!s.wrap && ctx.neighbors[0].length === 3, 'edges not joined by default: a corner has 3 neighbours');
+  s.wrap = true;
+  const n0 = ctx.neighbors[0];
+  ok(n0.length === 8 && n0.includes(SIDE - 1) && n0.includes(SIDE * (SIDE - 1)) && n0.includes(SIDE * SIDE - 1), 'Wrap edges: the corner has 8 neighbours across both edges');
+  ok(ctx.neighbors.every(n => n.length === 8), 'Wrap edges: every site has 8 neighbours');
+  // crowding works across the edge: a corner cell with 4 neighbours on the far side dies
+  s.resources = false;
+  s.paint(0, 1); s.clocks[0] = 9;
+  for (const j of [SIDE - 1, SIDE * (SIDE - 1), SIDE * SIDE - 1, 2 * SIDE - 1]) { s.paint(j, 2); s.clocks[j] = 9; }
+  s.step();
+  ok(!s.board[0], 'crowding counts neighbours across the joined edges');
+  // a lone cell at the edge can split across it
+  const t = new Colony(); t.resources = false; t.seed = 3;
+  t.paint(0, 1); t.clocks[0] = 0;
+  let across = false;
+  for (let k = 0; k < 20 && !across; k++) { t.step(); across = t.board.some((v, i) => v && (i % SIDE === SIDE - 1 || Math.floor(i / SIDE) === SIDE - 1)); }
+  ok(across, 'daughters can land across the edge');
+  s.wrap = false;
+  ok(ctx.neighbors[0].length === 3, 'switching Wrap edges off restores the plain edges');
 }
 };

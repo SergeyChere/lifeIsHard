@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#111417"><title>Colony Field</title><link rel="icon" href="data:,"><link rel="stylesheet" href="./style.css?v=20261128.4"><script defer src="./engine.js?v=20261128.4"></script><script defer src="./timeline.js?v=20261128.4"></script><script defer src="./app.js?v=20261128.4"></script></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#111417"><title>Colony Field</title><link rel="icon" href="data:,"><link rel="stylesheet" href="./style.css?v=20261128.5"><script defer src="./engine.js?v=20261128.5"></script><script defer src="./timeline.js?v=20261128.5"></script><script defer src="./app.js?v=20261128.5"></script></head>
 <body><main>
 <header><h1>Colony Field</h1><span id="status">Paused</span></header>
 <div class="layout"><section class="field">
@@ -28,6 +28,7 @@
 <div class="row"><span>Zoom</span><div><button id="out" aria-label="Zoom out">−</button><output id="zoom">1×</output><button id="in" aria-label="Zoom in">+</button></div></div></section>
 <section><h2>Board</h2><div class="buttons"><button id="random">Randomize</button><button id="clear">Clear</button><button id="share">Copy link</button></div>
 <div class="row size-row"><span>Board size <button type="button" class="info" aria-label="About Board size" data-tip="How many sites the board has on each side, from 10 × 10 to 200 × 200. Small boards are quick to set up and watch, for your own experiments. Changing the size starts a new empty board.">i</button></span><select id="boardSize" aria-label="Board size"></select></div>
+<div class="rule"><label><input type="checkbox" id="wrap"> Wrap edges</label><button type="button" class="info" aria-label="About Wrap edges" data-tip="Joins the right edge to the left and the top edge to the bottom, so every site has 8 neighbours and colonies can cross an edge and come back from the other side. Off: edge sites have 5 neighbours and corners 3.">i</button></div>
 <div class="tools" role="group" aria-label="Board tools"><button data-tool="1" aria-pressed="true">Red</button><button data-tool="2">Blue</button><button data-tool="3">Yellow</button><button data-tool="4">Green</button><button data-tool="5">White</button><button data-tool="0">Erase</button><button data-tool="inspect">Inspect</button></div>
 <p id="hint"></p>
 <div class="rule"><label><input type="checkbox" id="soil"> Show soil</label><button type="button" class="info" aria-label="About Show soil" data-tip="Shades every site by the food it holds: dark is empty, light is full.">i</button></div></section>

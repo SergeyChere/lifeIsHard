@@ -23,7 +23,7 @@ module.exports = async ({ url, chrome, ok }) => {
   const p2 = await ctx.newPage(); await p2.goto(link, { waitUntil: 'load' });
   ok(await p2.evaluate(() => sim.budding && sim.leap && document.getElementById('budding').checked && document.getElementById('leap').checked), 'a link carries both rules');
   await p2.close();
-  const old = link.replace(/f=([01]{8})[01]{2}([01])/, 'f=$1$2');
+  const old = link.replace(/f=([01]{8})[01]{3}([01])/, 'f=$1$2');
   const p3 = await ctx.newPage(); await p3.goto(old, { waitUntil: 'load' });
   ok(await p3.evaluate(() => !sim.budding && !sim.leap && sim.board.some(Boolean)), 'an older 9-flag link opens with both rules off');
   await p3.close();

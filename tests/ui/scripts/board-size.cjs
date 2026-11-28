@@ -49,6 +49,21 @@ module.exports = async ({ url, chrome, ok }) => {
   await ev(() => { const s = document.getElementById('historyTurn'); s.value = 60; s.dispatchEvent(new Event('input', { bubbles: true })); });
   await page.waitForFunction(() => sim.turn === 60 && document.getElementById('status').textContent !== 'Seeking…');
   ok(await ev(() => sim.board.length === 2500), 'turn history works on the 50 × 50 board');
+  // Wrap edges: a torus; the link carries it and an older link opens with it off
+  await page.selectOption('#boardSize', '20');
+  ok(!(await page.isChecked('#wrap')) && await ev(() => !sim.wrap && neighbors[0].length === 3), 'Wrap edges is off by default: a corner has 3 neighbours');
+  await page.check('#wrap');
+  ok(await ev(() => sim.wrap && neighbors[0].length === 8 && neighbors[0].includes(SIDE * SIDE - 1)), 'Wrap edges on: the corner has 8 neighbours, the far corner among them');
+  await page.click('#random'); await ev(() => { for (let k = 0; k < 40; k++) advance(); draw(); });
+  await page.click('#share');
+  const wrapLink = await ev(() => navigator.clipboard.readText());
+  const p3 = await ctx.newPage(); await p3.goto(wrapLink.replace(/^.*?(?=#)/, url), { waitUntil: 'load' });
+  ok(await p3.evaluate(() => sim.wrap && document.getElementById('wrap').checked && neighbors[0].length === 8), 'a link carries Wrap edges');
+  await p3.close();
+  const p4 = await ctx.newPage(); await p4.goto(wrapLink.replace(/^.*?(?=#)/, url).replace(/f=([01]{10})[01]([01])/, 'f=$1$2'), { waitUntil: 'load' });
+  ok(await p4.evaluate(() => !sim.wrap && neighbors[0].length === 3), 'an older 11-flag link opens with Wrap edges off');
+  await p4.close();
+  await page.uncheck('#wrap');
   await page.selectOption('#boardSize', '200');
   ok(await ev(() => SIDE === 200 && sim.board.length === 40000) && await page.innerText('#dims') === '200 × 200', 'back to 200 × 200');
   ok(errors.length === 0, 'no errors' + (errors.length ? ': ' + errors.join(' | ') : ''));

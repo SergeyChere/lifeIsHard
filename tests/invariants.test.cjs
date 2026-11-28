@@ -8,7 +8,7 @@ const vm = require('node:vm');
 
 for (const script of ['engine', 'timeline']) vm.runInThisContext(readFileSync(join(__dirname, '..', script + '.js'), 'utf8'));
 
-const RULES = ['race', 'resources', 'migration', 'forgiveness', 'bellyOn', 'aging', 'selection', 'hueOn', 'budding', 'leap'];
+const RULES = ['race', 'resources', 'migration', 'forgiveness', 'bellyOn', 'aging', 'selection', 'hueOn', 'budding', 'leap', 'wrap'];
 
 function randomGame(seed) {
   const random = mulberry(seed), sim = new Colony();
@@ -96,6 +96,7 @@ test('small boards: any size from 10 to 200 plays by the same laws', () => {
   try {
     for (const size of [10, 30, 70]) {
       const sim = new Colony();
+      sim.wrap = false; // the shared grid may still be a torus from an earlier random game
       sim.resize(size);
       assert.equal(SIDE, size); assert.equal(AREA, size * size); assert.equal(sim.board.length, size * size);
       assert.equal(neighbors[0].length, 3, 'a corner has 3 neighbours');
