@@ -42,7 +42,7 @@ async function run(label, viewport) {
   await page.click('[data-tool="1"]');
 
   // drawn board link round-trip (board + clocks + race seed + traits + rules)
-  await page.selectOption('#min2', '7'); await page.selectOption('#max2', '9'); await page.uncheck('#raid1'); await page.uncheck('#forgiveness');
+  await page.selectOption('#min2', '7'); await page.selectOption('#max2', '9'); await page.uncheck('#raid1'); await page.check('#selection');
   await page.click('#share');
   const drawnLink = await ev(() => navigator.clipboard.readText());
   ok(/#.*b=/.test(drawnLink) && (await txt('hint')).startsWith('Link copied'), 'Copy link for a drawn board');
@@ -93,7 +93,7 @@ async function run(label, viewport) {
 
   // toggles and traits change on the fly without reset
   const before = await boardState();
-  for (const t of ['race', 'resources', 'migration', 'forgiveness', 'bellyOn', 'aging', 'selection', 'raid2', 'pool3']) {
+  for (const t of ['noFood', 'noRace', 'selection', 'gradual', 'raid2', 'pool3']) {
     await page.click('#' + t);
     ok(await boardState() === before, `toggle ${t} without resetting the board`);
     await page.click('#' + t);
@@ -104,11 +104,8 @@ async function run(label, viewport) {
   ok(await ev(() => sim.traits[1].min === 2 && sim.traits[1].max === 2), 'maturity max below min pulls min down');
   ok(await boardState() === before, 'trait edits do not reset the board');
 
-  // migration off never migrates
-  await page.uncheck('#migration');
-  let moved = 0; for (let k = 0; k < 40; k++) { await page.click('#step'); moved += await ev(() => sim.stats.moved); }
-  ok(moved === 0, 'migration off: no migrations in 40 turns');
-  await page.check('#migration');
+  // migration is part of the core: it always happens
+  ok(await ev(() => sim.migration && !document.getElementById('migration')), 'migration is always on, with no checkbox');
   let moved2 = 0; for (let k = 0; k < 40; k++) { await page.click('#step'); moved2 += await ev(() => sim.stats.moved); }
   ok(moved2 > 0, `migration on: migrations happen (${moved2})`);
 
@@ -158,27 +155,26 @@ async function run(label, viewport) {
   for (let k = 0; k < 4; k++) await page.click('#out');
 
   // inspect + soil recovery + forgiveness counter
-  await ev(() => { sim.clear(); sim.paint(100 * SIDE + 100, 1); sim.clocks[100 * SIDE + 100] = 250; sim.paint(15 * SIDE + 15, 2); sim.migration = false; document.getElementById('migration').checked = false; snapshot(); draw(); });
+  await ev(() => { sim.clear(); sim.paint(100 * SIDE + 100, 1); sim.clocks[100 * SIDE + 100] = 250; sim.paint(15 * SIDE + 15, 2); sim.migration = sim.bellyOn = sim.aging = false; snapshot(); draw(); }); // engine flags only, to watch the soil alone
   await page.click('[data-tool="inspect"]');
   await page.locator('#board').click({ position: { x: bb.width * 100.5 / 200, y: bb.height * 100.5 / 200 } });
-  ok((await txt('detail')).startsWith('Site (101, 101) · Red · Age 0 · Food 10/10'), 'Inspect: ' + await txt('detail'));
+  ok(/^Site \(101, 101\) · Red · Age 0 ·( Maturity gene \d+ ·)? Food 10\/10/.test(await txt('detail')), 'Inspect: ' + await txt('detail'));
   for (let k = 0; k < 10; k++) await page.click('#step');
   ok(/Empty · Food 0\/10 .*Rest remaining 10/.test(await txt('detail')), 'dies in place and rests: ' + await txt('detail'));
   for (let k = 0; k < 10; k++) await page.click('#step');
   ok((await txt('detail')).includes('Food 0/10'), 'no food during 10 rest turns');
   await page.click('#step'); ok((await txt('detail')).includes('Food 1/10'), 'regrows on turn 11');
-  await page.check('#forgiveness');
+  await ev(() => { sim.forgiveness = true; });
   await ev(() => { sim.visits[100 * SIDE + 100] = 1; sim.food[100 * SIDE + 100] = 10; draw(); });
   for (let k = 0; k < 5; k++) await page.click('#step');
   ok(/Returns 1 .*Fallow 5\/20/.test(await txt('detail')), 'Inspect shows forgiveness progress: ' + await txt('detail'));
   for (let k = 0; k < 15; k++) await page.click('#step');
   ok((await txt('detail')).includes('Returns 0 · Exhaustion delay 10'), 'forgiveness erased one return after 20 fallow turns');
-  await page.check('#migration');
-  await page.check('#bellyOn'); await page.check('#aging'); await page.check('#selection');
+  await ev(() => { sim.migration = sim.bellyOn = sim.aging = true; }); await page.check('#selection');
   await ev(() => { sim.clear(); sim.paint(100 * SIDE + 100, 3); snapshot(); draw(); });
   ok(/Yellow · Age 0\/\d+ · Reserve 0\.00\/3 turns · Maturity gene \d+ · Food 10\/10/.test(await txt('detail')), 'Inspect shows culture, age, reserve and gene: ' + await txt('detail'));
   ok(/Maturity \d\.\d · Endurance 0\.20 · Age 0/.test(await txt('now3')) && await txt('now1') === '—', 'Cultures table shows live averages');
-  await page.uncheck('#bellyOn'); await page.uncheck('#aging'); await page.uncheck('#selection');
+  await page.uncheck('#selection');
 
   // load links in a fresh page and verify exact reproduction
   for (const [name, link, expect] of [['drawn', drawnLink, drawnRun], ['randomized', layoutLink, layoutRun], ['varied land', landLink, landRun]]) {
@@ -186,7 +182,7 @@ async function run(label, viewport) {
     p2.on('pageerror', e => e2.push(String(e)));
     await p2.goto(link.replace(/^.*?(?=#)/, url.replace(/#.*$/, '')), { waitUntil: 'load' });
     if (name === 'drawn') {
-      ok(await p2.evaluate(() => sim.traits[2].min === 7 && sim.traits[2].max === 9 && !sim.traits[1].raid && !sim.forgiveness && !document.getElementById('forgiveness').checked && document.getElementById('min2').value === '7'), 'drawn link restores rules and color settings');
+      ok(await p2.evaluate(() => sim.traits[2].min === 7 && sim.traits[2].max === 9 && !sim.traits[1].raid && sim.selection && document.getElementById('selection').checked && sim.bellyOn && sim.aging && document.getElementById('min2').value === '7'), 'drawn link restores experiments, the core and color settings');
     }
     for (let k = 0; k < 25; k++) await p2.click('#step');
     ok(await p2.evaluate(() => sim.turn + '|' + sim.board.join('')) === expect && !e2.length, `${name} link reproduces the same 25-turn run`);

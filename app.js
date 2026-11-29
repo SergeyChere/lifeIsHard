@@ -1,5 +1,8 @@
 'use strict';
-let sim=new Colony();
+// Core rules are always on in the page (CLAUDE.md); food and the race change only through the No food / No race experiments.
+const CORE=['migration','forgiveness','bellyOn','aging'];
+const coreOn=s=>{for(const k of CORE)s[k]=true;return s};
+let sim=coreOn(new Colony());
 const timeline=new TurnHistory();
 const $=id=>document.getElementById(id);
 const canvas=$('board'), ctx=canvas.getContext('2d');
@@ -97,8 +100,10 @@ function editHistory(event, applied=false) {
   hover=null; chartsDirty=true;
 }
 
+// Checkboxes on the page and the engine flags they drive (No food and No race read the flag inverted).
+const CHECKS=[['wrap','wrap'],['selection','selection'],['gradual','gradual'],['hueOn','hueOn'],['noFood','resources',true],['noRace','race',true]];
 function showRules() {
-  for (const key of FLAGS) $(key).checked=sim[key];
+  for (const [id,key,inv] of CHECKS) $(id).checked=inv?!sim[key]:sim[key];
   $('land').checked=sim.landSeed!==null;
   showTraits();
 }
@@ -348,9 +353,9 @@ for(const el of [$('popChart'),$('foodChart'),$('riverChart')]){
 $('historyTable').parentElement.ontoggle=renderTable;
 
 // A setting that has no effect while the rule it depends on is off is frozen: shown, kept, not editable.
-const RULE_NEEDS={migration:'resources',forgiveness:'resources',bellyOn:'resources',land:'resources'};
-const CULTURE_NEEDS={belly:()=>sim.resources&&sim.bellyOn,life:()=>sim.aging,raid:()=>sim.race};
-const NEEDS_TEXT={belly:'Turn on Endurance (and Food & soil recovery) to set endurance.',life:'Turn on Old age to set lifespans.',raid:'Turn on Race for space to set raids.'};
+const RULE_NEEDS={land:'resources'};
+const CULTURE_NEEDS={belly:()=>sim.resources,raid:()=>sim.race};
+const NEEDS_TEXT={belly:'Endurance needs food: turn off No food to set it.',raid:'Raids need the race: turn off No race to set them.'};
 const columnHead={};
 for(const th of document.querySelectorAll('.traits thead th')){
   const name=th.textContent.trim();
@@ -362,7 +367,7 @@ function freeze(el,frozen,holder,why){
   if(frozen&&why)el.title=why; else el.removeAttribute('title');
 }
 function syncFrozen(){
-  for(const [id,need] of Object.entries(RULE_NEEDS))freeze($(id),!sim[need],$(id).closest('.rule'),'Turn on Food & soil recovery first.');
+  for(const [id,need] of Object.entries(RULE_NEEDS))freeze($(id),!sim[need],$(id).closest('.rule'),'Varied land needs food: turn off No food first.');
   for(const [key,on] of Object.entries(CULTURE_NEEDS)){
     const frozen=!on();
     for(const c of IDS)freeze($(key+c),frozen,$(key+c).closest('td'),NEEDS_TEXT[key]);
@@ -430,8 +435,8 @@ function changeSpeed(up){speed=bound(up?speed*10:speed/10,1,100);due=performance
 $('slower').onclick=()=>changeSpeed(false);$('faster').onclick=()=>changeSpeed(true);
 
 // ---------- rules ----------
-for(const id of FLAGS)$(id).onchange=e=>{
-  editHistory({type:'rule',key:id,value:e.target.checked});
+for(const [id,key,inv] of CHECKS)$(id).onchange=e=>{
+  editHistory({type:'rule',key,value:inv?!e.target.checked:e.target.checked});
   draw();
 };
 // Restart and shared links use terrain edits up to the displayed turn.
@@ -632,7 +637,7 @@ function applyHash(hash){
   const cells=p.has('b')?decodeBoard(p.get('b')):null;
   const used=p.has('p')?[...p.get('p')].map(Number):[1,2];
   if(!used.length||used.some(c=>!IDS.includes(c)))throw new Error('pool');
-  FLAGS.forEach((f,k)=>{sim[f]=flags[k]==='1';$(f).checked=sim[f]});
+  FLAGS.forEach((f,k)=>{sim[f]=flags[k]==='1'});coreOn(sim);showRules();
   if($('hueRule').hidden){sim.hueOn=false;$('hueOn').checked=false} // New color is hidden for now: links cannot switch it on
   sim.setLand(flags[FLAGS.length]==='1'?Number(p.get('g'))>>>0:null);$('land').checked=sim.landSeed!==null;
   if(cells){

@@ -42,7 +42,7 @@ module.exports = async ({ url, chrome, ok }) => {
   await p2.close();
   // a middle size with every rule on
   await page.selectOption('#boardSize', '50');
-  for (const id of ['bellyOn', 'aging', 'selection', 'land']) await page.check('#' + id);
+  for (const id of ['selection', 'land']) await page.check('#' + id);
   await page.click('#random');
   await ev(() => { for (let k = 0; k < 150; k++) advance(); draw(); });
   ok(await ev(() => SIDE === 50 && sim.cap.length === 2500 && sim.cap.some(c => c === 0) && sim.turn === 150), '50 × 50 with all rules runs 150 turns, varied land included');

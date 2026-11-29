@@ -17,7 +17,7 @@ module.exports = async (env) => {
     await page.waitForFunction(t => sim.turn === t && document.getElementById('status').textContent !== 'Seeking…', turn, { timeout: 30000 });
   }
   ok(await page.isDisabled('#historyTurn') && (await page.innerText('#historyPosition')) === '0 / 0', 'slider starts disabled at 0 / 0');
-  await page.check('#bellyOn'); await page.check('#selection'); await page.check('#aging');
+  await page.check('#selection');
   await page.click('#random');
   const rec = new Map();
   for (let t = 1; t <= 70; t++) { await page.click('#step'); if ([5, 10, 15, 33, 64, 70].includes(t)) rec.set(t, await state()); }
@@ -28,14 +28,14 @@ module.exports = async (env) => {
   const traceLen = await ev(() => trace.length);
   for (let k = 0; k < 5; k++) await page.click('#step');
   ok(await state() === rec.get(15) && await ev(() => trace.length) === traceLen, 'Step from the past replays the recorded run without duplicating the charts');
-  await page.uncheck('#migration');
+  await page.check('#noRace');
   ok((await page.innerText('#historyPosition')) === '15 / 15' && await ev(() => trace.length === 16 && trace.at(-1)[0] === 15), 'changing a rule in the past starts a new branch (15 / 15) and trims the charts');
   for (let k = 0; k < 10; k++) await page.click('#step');
-  ok((await page.innerText('#historyPosition')) === '25 / 25' && await ev(() => !sim.migration), 'the branch grows with the new rule');
+  ok((await page.innerText('#historyPosition')) === '25 / 25' && await ev(() => !sim.race), 'the branch grows with the new rule');
   await seek(12); await seek(20);
-  ok(await ev(() => sim.migration === false && document.getElementById('migration').checked === false), 'rules shown follow the turn: migration off after the branch point');
+  ok(await ev(() => sim.race === false && document.getElementById('noRace').checked === true), 'rules shown follow the turn: No race after the branch point');
   await seek(14);
-  ok(await ev(() => sim.migration === true && document.getElementById('migration').checked === true), 'and on before it');
+  ok(await ev(() => sim.race === true && document.getElementById('noRace').checked === false), 'and the race before it');
   // painting in the past makes a new starting position
   await seek(8);
   const box = await page.locator('#board').boundingBox();

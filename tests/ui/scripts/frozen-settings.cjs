@@ -15,48 +15,40 @@ module.exports = async (env) => {
     await page.evaluate(t => { const s = document.getElementById('historyTurn'); s.value = t; s.dispatchEvent(new Event('input', { bubbles: true })); }, turn);
     await page.waitForFunction(t => sim.turn === t && document.getElementById('status').textContent !== 'Seeking…', turn, { timeout: 30000 });
   }
-  // defaults: Old age off, Endurance off, Race on
-  ok(await allFrozen('life') && await headFrozen('Lifespan'), 'Old age off: Lifespan frozen');
-  ok(await allFrozen('belly') && await headFrozen('Endurance'), 'Endurance off: Endurance column frozen');
-  ok(await allOpen('raid') && !(await headFrozen('Raids')), 'Race on: Raids open');
+  // core rules are always on: no checkboxes for them, their columns are open
+  ok(await page.evaluate(() => ['race', 'resources', 'migration', 'forgiveness', 'bellyOn', 'aging'].every(id => !document.getElementById(id))), 'core rules have no checkboxes');
+  ok(await page.evaluate(() => sim.race && sim.resources && sim.migration && sim.forgiveness && sim.bellyOn && sim.aging), 'core rules are on');
+  ok(await allOpen('life') && await allOpen('belly') && await allOpen('raid'), 'Lifespan, Endurance and Raids are open');
   ok(await allOpen('min') && await allOpen('max') && await allOpen('pool'), 'Matures in and In Randomize never freeze');
-  await page.check('#aging');
-  ok(await allOpen('life') && !(await headFrozen('Lifespan')), 'Old age on: Lifespan unfrozen');
-  await page.selectOption('#life3', '12');
-  await page.uncheck('#aging');
-  ok(await allFrozen('life') && await page.inputValue('#life3') === '12' && await page.evaluate(() => sim.traits[3].life === 12), 'frozen again, value kept (Yellow 12)');
-  ok(await page.getAttribute('#life3', 'title') === 'Turn on Old age to set lifespans.', 'a frozen field says what to turn on');
-  await page.check('#bellyOn'); ok(await allOpen('belly'), 'Endurance on: Endurance column unfrozen');
-  await page.uncheck('#race'); ok(await allFrozen('raid') && await headFrozen('Raids'), 'Race off: Raids frozen');
-  await page.check('#race'); ok(await allOpen('raid'), 'Race on again: Raids open');
-  // Food off freezes the rules that need it, and the Endurance column with them
-  await page.uncheck('#resources');
-  const rules = await page.evaluate(() => ['migration', 'forgiveness', 'bellyOn', 'land'].map(id => [document.getElementById(id).disabled, document.getElementById(id).closest('.rule').classList.contains('frozen')]));
-  ok(rules.every(([d, f]) => d && f), 'Food off: Migration, Soil forgiveness, Bellies and Varied land frozen');
-  ok(await page.isChecked('#bellyOn') && await page.isChecked('#migration'), 'their checked state is kept');
-  ok(await allFrozen('belly'), 'Food off freezes the Endurance column even with Endurance on');
-  ok(await page.evaluate(() => ['race', 'aging', 'selection', 'resources'].every(id => !document.getElementById(id).disabled)), 'independent rules stay open');
-  await page.check('#resources');
-  ok(await page.evaluate(() => ['migration', 'forgiveness', 'bellyOn', 'land'].every(id => !document.getElementById(id).disabled)) && await allOpen('belly'), 'Food on: all unfrozen');
-  // the info icon of a frozen rule still explains
-  await page.uncheck('#resources');
-  await page.locator('.rule:has(#land) button.info').hover();
-  ok((await page.innerText('#tooltip')).endsWith('Needs Food & soil recovery.'), 'frozen rule tooltip says what it needs');
-  await page.check('#resources');
+  // No race freezes Raids; No food freezes Endurance and Varied land
+  await page.check('#noRace'); ok(!(await page.evaluate(() => sim.race)) && await allFrozen('raid') && await headFrozen('Raids'), 'No race: Raids frozen');
+  ok(await page.getAttribute('#raid3', 'title') === 'Raids need the race: turn off No race to set them.', 'a frozen field says what to turn off');
+  await page.uncheck('#noRace'); ok(await allOpen('raid'), 'race back: Raids open');
+  await page.selectOption('#belly3', '4');
+  await page.check('#noFood');
+  ok(!(await page.evaluate(() => sim.resources)) && await allFrozen('belly') && await page.inputValue('#belly3') === '4', 'No food: Endurance frozen, value kept');
+  ok(await page.evaluate(() => document.getElementById('land').disabled && document.getElementById('land').closest('.rule').classList.contains('frozen')), 'No food: Varied land frozen');
+  ok(await page.evaluate(() => ['selection', 'gradual', 'wrap', 'noRace'].every(id => !document.getElementById(id).disabled)), 'independent options stay open');
+  await page.uncheck('#noFood');
+  ok(await page.evaluate(() => sim.resources && !document.getElementById('land').disabled) && await allOpen('belly'), 'food back: all open');
   // turn history: freezing follows the turn shown
   await page.click('#random');
   for (let k = 0; k < 5; k++) await page.click('#step');
-  await page.check('#aging');
+  await page.check('#noRace');
   for (let k = 0; k < 5; k++) await page.click('#step');
-  await seek(3); ok(await allFrozen('life'), 'seek before Old age was turned on: Lifespan frozen');
-  await seek(8); ok(await allOpen('life'), 'seek after: Lifespan open');
-  // links carry the rules and the freezing follows them
-  await page.uncheck('#race');
+  await seek(3); ok(await allOpen('raid') && !(await page.isChecked('#noRace')), 'seek before No race was turned on: Raids open');
+  await seek(8); ok(await allFrozen('raid') && await page.isChecked('#noRace'), 'seek after: Raids frozen');
+  // links carry the experiments and the freezing follows them
   await page.click('#share');
   const link = await page.evaluate(() => navigator.clipboard.readText());
   const p2 = await ctx.newPage(); await p2.goto(link.replace(/^.*?(?=#)/, URL_), { waitUntil: 'load' });
-  ok(await p2.evaluate(() => [1, 2, 3, 4, 5].every(c => document.getElementById('raid' + c).disabled && !document.getElementById('life' + c).disabled)), 'opening a link freezes by its rules (Race off, Old age on)');
+  ok(await p2.evaluate(() => !sim.race && document.getElementById('noRace').checked && [1, 2, 3, 4, 5].every(c => document.getElementById('raid' + c).disabled)), 'opening a link sets No race and freezes Raids');
   await p2.close();
+  // an older link with core rules off opens with the core on
+  const old = link.replace(/r=([01]{2})[01]{4}/, 'r=$10000');
+  const p3 = await ctx.newPage(); await p3.goto(old.replace(/^.*?(?=#)/, URL_), { waitUntil: 'load' });
+  ok(await p3.evaluate(() => sim.migration && sim.forgiveness && sim.bellyOn && sim.aging), 'a link with core rules off opens with the core on');
+  await p3.close();
   ok(errors.length === 0, 'no errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
   await page.locator('section.cultures').scrollIntoViewIfNeeded();
   const cb = await page.locator('section.cultures').boundingBox(); await page.screenshot({ path: require('os').tmpdir() + '/frozen.png', clip: { x: cb.x, y: cb.y, width: cb.width, height: 300 } });

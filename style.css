@@ -19,3 +19,5 @@ button.info:hover,button.info:focus-visible,button.info[aria-expanded=true]{colo
 .plot canvas.river{height:150px}
 .size-row{margin-top:.7rem}.size-row span{display:inline-flex;align-items:center;gap:.35rem}
 [hidden]{display:none!important}
+
+.rule.core span{padding:.15rem 0}

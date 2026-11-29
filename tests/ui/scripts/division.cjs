@@ -8,11 +8,11 @@ module.exports = async ({ url, chrome, ok }) => {
   await page.goto(url, { waitUntil: 'load' });
   ok(await page.locator('#budding').count() === 0 && await page.locator('#leap').count() === 0, 'no Budding or L-shaped reach checkboxes: division always has both forms');
   // one lone cell, food off, room all round: it keeps its site and places one daughter
-  await page.uncheck('#resources');
+  await page.check('#noFood');
   await page.evaluate(() => { sim.clear(); const i = 100 * SIDE + 100; sim.paint(i, 1); sim.clocks[i] = 0; snapshot(); draw(); });
   await page.click('#step');
   ok(await page.evaluate(() => sim.board[100 * SIDE + 100] === 1 && sim.board.filter(Boolean).length === 2), 'a lone cell keeps its site and one daughter appears');
-  await page.check('#resources');
+  await page.uncheck('#noFood');
   await page.click('#random'); await page.evaluate(() => { for (let k = 0; k < 60; k++) advance(); draw(); });
   ok(await page.evaluate(() => sim.turn === 60 && sim.board.some(Boolean)), 'a random game plays');
   await page.click('#share');

@@ -21,19 +21,20 @@ module.exports = async (env) => {
   await page.click('#random');
   ok(!(await page.isDisabled('#run')), 'Randomize enables Run');
   ok(await page.locator('#reroll').count() === 0, 'there is no New race button');
-  // extinction during a run: one cell with 1 food, no migration
-  await page.evaluate(() => { sim.clear(); sim.paint(100 * SIDE + 100, 1); sim.clocks[100 * SIDE + 100] = 250; sim.food[100 * SIDE + 100] = 1; sim.migration = false; document.getElementById('migration').checked = false; snapshot(); draw(); });
+  // extinction during a run: one cell with 1 food, no migration. With endurance (core) eating the last food is not
+  // starving, so it lives turn 1 and dies on turn 2.
+  await page.evaluate(() => { sim.clear(); sim.paint(100 * SIDE + 100, 1); sim.clocks[100 * SIDE + 100] = 250; sim.food[100 * SIDE + 100] = 1; sim.migration = false; snapshot(); draw(); }); // engine flag only: the core keeps it on in normal play
   await page.click('#run');
   await page.waitForFunction(() => !running, null, { timeout: 10000 });
   const turn = await page.evaluate(() => sim.turn);
   await page.waitForTimeout(500);
-  ok(turn === 1 && await page.evaluate(() => sim.turn) === 1, `the run stops by itself when the last cell dies (turn ${turn}) and the turn stops counting`);
+  ok(turn === 2 && await page.evaluate(() => sim.turn) === 2, `the run stops by itself when the last cell dies (turn ${turn}) and the turn stops counting`);
   ok(await st() === 'All cells died' && await page.isDisabled('#run') && await page.isDisabled('#step'), 'status "All cells died", Run and Step disabled');
   ok((await page.getAttribute('#step', 'title')).startsWith('All cells have died.'), 'Step explains why');
   await page.click('#rewind');
   ok(!(await page.isDisabled('#run')) && await page.evaluate(() => sim.turn === 0 && sim.board.some(Boolean)), 'Restart brings the cell back and Run works again');
   // going back in history also re-enables
-  await page.click('#step');
+  await page.click('#step'); await page.click('#step');
   ok(await page.isDisabled('#step'), 'stepping into extinction disables Step');
   await page.evaluate(() => { const s = document.getElementById('historyTurn'); s.value = 0; s.dispatchEvent(new Event('input', { bubbles: true })); });
   await page.waitForFunction(() => sim.turn === 0 && document.getElementById('status').textContent !== 'Seeking…');
