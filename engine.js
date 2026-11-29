@@ -143,6 +143,7 @@ class Colony {
   constructor() {
     this.race = this.resources = this.migration = this.forgiveness = true;
     this.bellyOn = this.aging = this.selection = this.hueOn = this.gradual = false;
+    this.soilMemory = this.thrift = true; // experiment switches: soil memory r grows; cells spare the last food
     this.traits = {};
     for (let c = 1; c <= CULTURES; c++) this.traits[c] = {min:3, max:6, raid:true, belly:2, life:15}; // belly: endurance 0.2
     this.cap = new Uint8Array(AREA).fill(CAPACITY); this.landSeed = null;
@@ -236,7 +237,7 @@ class Colony {
   leave(i) {
     if (!this.food[i] && this.cap[i]) {
       // one more use of the land: this rest still counts the earlier uses, the next one will be a turn longer
-      if (this.ate[i]) { this.depleted[i]=1; this.ready[i]=this.season+REST+1; this.visits[i]++; }
+      if (this.ate[i]) { this.depleted[i]=1; this.ready[i]=this.season+REST+1; if (this.soilMemory) this.visits[i]++; }
     } else if (this.food[i]) this.ready[i]=0;
     this.ate[i]=0; this.grow[i]=0; this.fallow[i]=0;
   }
@@ -407,7 +408,7 @@ class Colony {
         next[i]=c; hue[i]=h; shape[i]=sh; pos[i]=ps; clocks[i]=Math.max(0,this.clocks[i]-1);
         age[i]=Math.min(65535,this.age[i]+1); gMat[i]=this.gMat[i]; gBelly[i]=this.gBelly[i]; belly[i]=this.belly[i]; ate[i]=this.ate[i];
         if(this.resources){
-          if(this.food[i]===1) spare[i]=1; // the last food: the cell waits and decides in the claims (spares the soil)
+          if(this.food[i]===1 && this.thrift) spare[i]=1; // the last food: the cell waits and decides in the claims (spares the soil)
           else if(this.food[i]) eat(i,c);
           else if(this.bellyOn && belly[i]>=TURN) belly[i]-=TURN; // a turn lived on the reserve
           else starved[i]=1;

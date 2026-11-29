@@ -67,10 +67,12 @@ async function run(label, viewport) {
   ok(t1 > 25 && Number(await txt('turn')) === t1 && await txt('status') === 'Paused', `Run / Pause (turn ${t1})`);
   const chartPixels = await ev(() => { const c = document.getElementById('popChart'); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let r = 0, b = 0, g = 0; for (let i = 0; i < d.length; i += 4) { if (d[i] > 200 && d[i + 1] < 120 && d[i + 2] < 120) r++; if (d[i + 2] > 200 && d[i] < 120 && d[i + 1] > 130) b++; } const f = document.getElementById('foodChart').getContext('2d').getImageData(0, 0, 400, 100).data; for (let i = 0; i < f.length; i += 4) if (f[i] > 165 && f[i] < 200 && f[i + 1] > 150 && f[i + 2] > 135 && f[i + 2] < 170) g++; return [r, b, g]; });
   ok(chartPixels[0] > 50 && chartPixels[1] > 50 && chartPixels[2] > 20, `charts draw red, blue and food lines (${chartPixels})`);
+  const agePixels = await ev(() => { const c = document.getElementById('ageChart'); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let r = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 200 && d[i + 1] < 120 && d[i + 2] < 120) r++; return r; });
+  ok(agePixels > 20 && await ev(() => trace.at(-1)[8] > 0), `mean age chart draws each culture (${agePixels} red pixels)`);
   await page.locator('#popChart').scrollIntoViewIfNeeded();
   const cb = await page.locator('#popChart').boundingBox();
   await page.mouse.move(cb.x + cb.width * .5, cb.y + cb.height * .5);
-  ok(!(await page.locator('#popTip').isHidden()) && /^Turn \d+( · (Red|Blue|Yellow|Green|White) \d+)+$/.test(await txt('popTip')) && /Food [\d.]+%/.test(await txt('foodTip')), 'hover shows synced tooltips: ' + await txt('popTip') + ' / ' + await txt('foodTip'));
+  ok(!(await page.locator('#popTip').isHidden()) && /^Turn \d+( · (Red|Blue|Yellow|Green|White) \d+)+$/.test(await txt('popTip')) && /Food [\d.]+%/.test(await txt('foodTip')) && /Mean age (Red|Blue|Yellow|Green|White) [\d.]+/.test(await txt('ageTip')), 'hover shows synced tooltips: ' + await txt('popTip') + ' / ' + await txt('foodTip'));
   await page.mouse.move(5, 5);
   ok(await page.locator('#popTip').isHidden(), 'tooltip hides on leave');
   await page.click('.table summary'); await page.waitForTimeout(100);

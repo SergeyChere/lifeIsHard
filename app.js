@@ -76,8 +76,10 @@ function colorGroups(hist){
   return groups;
 }
 function sample(){
-  const n=[sim.turn,0,0,0,0,0,0,null];let f=0,cap=0;const hist=sim.hueOn?new Uint16Array(BINS):null;
-  for(let i=0;i<AREA;i++){const c=sim.board[i];n[c]++;f+=sim.food[i];cap+=sim.cap[i];if(hist&&c)hist[Math.floor(sim.hue[i]/10)]++}
+  // columns: 0 turn, 1-5 population per culture, 6 food %, 7 shade histogram, 8-12 mean age per culture
+  const n=[sim.turn,0,0,0,0,0,0,null,0,0,0,0,0];let f=0,cap=0;const hist=sim.hueOn?new Uint16Array(BINS):null;
+  for(let i=0;i<AREA;i++){const c=sim.board[i];n[c]++;f+=sim.food[i];cap+=sim.cap[i];if(c){n[7+c]+=sim.age[i];if(hist)hist[Math.floor(sim.hue[i]/10)]++}}
+  for(let c=1;c<=5;c++)n[7+c]=n[c]?n[7+c]/n[c]:0;
   n[0]=sim.turn;n[6]=cap?f/cap*100:0;n[7]=hist;return n;
 }
 function resetTrace(){trace=[sample()];hover=null;chartsDirty=true}
@@ -251,9 +253,11 @@ function plot(el,series,yMax,fmt){
   const stride=Math.max(1,Math.floor(trace.length/pw)),last=trace[trace.length-1];
   c.lineWidth=2;c.lineJoin=c.lineCap='round';
   for(const s of series){
-    c.strokeStyle=s.color;c.beginPath();
-    for(let k=0;k<trace.length;k+=stride){const p=trace[k];k?c.lineTo(X(p[0]),Y(p[s.col])):c.moveTo(X(p[0]),Y(p[s.col]))}
-    c.lineTo(X(last[0]),Y(last[s.col]));c.stroke();
+    // s.when: a population column; while it is 0 the line has a gap (a mean age of nobody is not drawn)
+    c.strokeStyle=s.color;c.beginPath();let pen=false;
+    const at=p=>{if(s.when&&!p[s.when]){pen=false;return}const x=X(p[0]),y=Y(p[s.col]);pen?c.lineTo(x,y):c.moveTo(x,y);pen=true};
+    for(let k=0;k<trace.length;k+=stride)at(trace[k]);
+    at(last);c.stroke();
   }
   // direct labels at the line ends, nudged apart so they never overlap
   const labels=series.map(s=>({s,y:Y(last[s.col])})).sort((a,b)=>a.y-b.y);
@@ -261,7 +265,7 @@ function plot(el,series,yMax,fmt){
   const over=labels.length?labels[labels.length-1].y-(T+ph):0;
   if(over>0)for(const l of labels)l.y-=over;
   c.textAlign='left';c.textBaseline='middle';c.fillStyle=INK.text;
-  for(const l of labels)c.fillText((l.s.name?l.s.name+' ':'')+fmt(last[l.s.col]),X(last[0])+8,l.y);
+  for(const l of labels)c.fillText((l.s.name?l.s.name+' ':'')+(l.s.when&&!last[l.s.when]?'—':fmt(last[l.s.col])),X(last[0])+8,l.y);
   if(sim.turn<timeline.last){
     const x=Math.round(X(sim.turn))+.5;
     c.strokeStyle='#d2f6a8';c.lineWidth=1;c.setLineDash([4,3]);
@@ -270,7 +274,7 @@ function plot(el,series,yMax,fmt){
   if(hover!==null){
     const p=trace[hover],x=Math.round(X(p[0]))+.5;
     c.strokeStyle=INK.text;c.lineWidth=1;c.beginPath();c.moveTo(x,T);c.lineTo(x,T+ph);c.stroke();
-    for(const s of series){c.beginPath();c.arc(X(p[0]),Y(p[s.col]),5,0,7);c.fillStyle=s.color;c.fill();c.lineWidth=2;c.strokeStyle=INK.surface;c.stroke()}
+    for(const s of series){if(s.when&&!p[s.when])continue;c.beginPath();c.arc(X(p[0]),Y(p[s.col]),5,0,7);c.fillStyle=s.color;c.fill();c.lineWidth=2;c.strokeStyle=INK.surface;c.stroke()}
   }
 }
 // The colour river: one column per turn, one row per 10-degree slice of the colour wheel,
@@ -321,7 +325,10 @@ function drawCharts(){
   const peak=trace.reduce((m,p)=>Math.max(m,p[1],p[2],p[3],p[4],p[5]),0);
   plot($('popChart'),live.map(c=>({col:c,color:CULT[c].color,name:CULT[c].name})),niceMax(peak),v=>String(Math.round(v)));
   plot($('foodChart'),[{col:6,color:INK.food}],100,v=>(Number.isInteger(v)?v:v.toFixed(1))+'%');
-  for(const [id,text] of [['popTip',p=>'Turn '+p[0]+(live.length?' · ':'')+live.map(c=>CULT[c].name+' '+p[c]).join(' · ')],['foodTip',p=>'Turn '+p[0]+' · Food '+p[6].toFixed(1)+'%']]){
+  const agePeak=trace.reduce((m,p)=>Math.max(m,p[8]||0,p[9]||0,p[10]||0,p[11]||0,p[12]||0),0);
+  plot($('ageChart'),live.map(c=>({col:7+c,when:c,color:CULT[c].color,name:CULT[c].name})),niceMax(agePeak),v=>Number.isInteger(v)?String(v):v.toFixed(1));
+  for(const [id,text] of [['popTip',p=>'Turn '+p[0]+(live.length?' · ':'')+live.map(c=>CULT[c].name+' '+p[c]).join(' · ')],
+                          ['ageTip',p=>'Turn '+p[0]+(live.length?' · Mean age ':'')+live.map(c=>CULT[c].name+' '+(p[c]?(p[7+c]||0).toFixed(1):'—')).join(' · ')],['foodTip',p=>'Turn '+p[0]+' · Food '+p[6].toFixed(1)+'%']]){
     const tip=$(id);
     if(hover===null){tip.hidden=true;continue}
     const g=geometry(tip.previousElementSibling),x=g.X(trace[hover][0]);
@@ -340,7 +347,7 @@ function renderTable(){
   box.innerHTML='<table><thead><tr><th>Turn</th>'+live.map(c=>'<th>'+CULT[c].name+'</th>').join('')+'<th>Food</th></tr></thead><tbody>'+rows+'</tbody></table>'+(stride>1?'<p class="note">Every '+stride+'th turn shown.</p>':'');
   tableTime=performance.now();
 }
-for(const el of [$('popChart'),$('foodChart'),$('riverChart')]){
+for(const el of [$('popChart'),$('ageChart'),$('foodChart'),$('riverChart')]){
   el.onpointermove=e=>{
     const g=geometry(el),x=e.clientX-el.getBoundingClientRect().left;
     const t=g.t0+(x-g.L)/g.pw*(g.t1-g.t0);let lo=0,hi=trace.length-1;

@@ -6,10 +6,10 @@
 'use strict';
 const { Worker, isMainThread, parentPort, workerData } = require('node:worker_threads');
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), vm = require('node:vm');
-const FLAGS = ['race','resources','migration','forgiveness','bellyOn','aging','selection','budding','leap'];
+const FLAGS = ['race','resources','migration','forgiveness','bellyOn','aging','selection','soilMemory','thrift'];
 const NEEDS_FOOD = ['migration','forgiveness','bellyOn'];
-const COLUMNS = ['config','seed','extinct','extinctTurn','survivors','topShare','popFinal','popMean','popCV',
-  'frozen','desert','meanVisits','meanMat','meanBelly','meanAge','budded','ms'];
+const COLUMNS = ['config','seed','density','extinct','extinctTurn','survivors','alive250','alive500','oneTurn','topShare','popFinal','popMean','popCV',
+  'turnover','frozen','desert','poor','usedLand','meanVisits','maxVisits','spared','meanBelly','meanAge','ms'];
 
 function play(job) {
   const ctx = { Math, Uint8Array, Uint16Array, Uint32Array, Int32Array, Float32Array, console };
@@ -25,31 +25,38 @@ function play(job) {
   if (job.land && s.resources) s.setLand(job.seed * 7919 >>> 0);
   s.randomize(job.seed, job.cultures);
   const area = ctx.AREA();
-  let extinctTurn = -1, budded = 0, frozenFor = 0, prev = s.board.slice();
+  let extinctTurn = -1, frozenFor = 0, prev = s.board.slice(), alive250 = 0, alive500 = 0, oneTurn = -1, changes = 0, ct = 0;
+  const startPop = s.board.reduce((a, v) => a + (v ? 1 : 0), 0);
   const pops = [];
   for (let t = 1; t <= job.turns; t++) {
-    s.step(); budded += s.stats.budded || 0;
-    let n = 0; for (let i = 0; i < area; i++) if (s.board[i]) n++;
-    if (t > job.turns / 2) pops.push(n);
+    s.step();
+    let n = 0; const by = [0,0,0,0,0,0], ch = []; let diff = 0;
+    for (let i = 0; i < area; i++) { const c = s.board[i]; if (c) { n++; by[c]++; } if ((c > 0) !== (prev[i] > 0)) diff++; }
+    const alive = by.filter(Boolean).length;
+    if (t === 250) alive250 = alive; if (t === 500) alive500 = alive;
+    if (oneTurn < 0 && alive <= 1) oneTurn = t;
+    if (t > job.turns / 2) { pops.push(n); changes += diff; ct++; }
     if (!n) { extinctTurn = t; break; }
-    let same = true; for (let i = 0; i < area && same; i++) if (s.board[i] !== prev[i]) same = false;
-    frozenFor = same ? frozenFor + 1 : 0; prev = s.board.slice();
+    frozenFor = diff === 0 && s.board.every((v, i) => v === prev[i]) ? frozenFor + 1 : 0; prev = s.board.slice();
   }
-  const by = new Array(6).fill(0); let mat = 0, bel = 0, age = 0, n = 0, desert = 0, visits = 0;
+  const by = new Array(6).fill(0); let bel = 0, age = 0, n = 0, desert = 0, poor = 0, visits = 0, used = 0, maxV = 0, land = 0;
   for (let i = 0; i < area; i++) {
     const c = s.board[i];
-    if (c) { by[c]++; n++; mat += s.gMat[i]; bel += s.belly[i]; age += s.age[i]; }
-    if (s.resources && s.cap[i] && !c && s.food[i] === 0) desert++;
-    visits += s.visits[i];
+    if (c) { by[c]++; n++; bel += s.belly[i]; age += s.age[i]; }
+    if (!s.cap[i]) continue; land++;
+    if (s.resources && !c && s.food[i] === 0) desert++;
+    if (s.resources && !c && s.food[i] * 2 < s.cap[i]) poor++;
+    visits += s.visits[i]; if (s.visits[i]) used++; maxV = Math.max(maxV, s.visits[i]);
   }
   const mean = pops.length ? pops.reduce((a, b) => a + b, 0) / pops.length : 0;
   const sd = pops.length ? Math.sqrt(pops.reduce((a, b) => a + (b - mean) ** 2, 0) / pops.length) : 0;
-  return { config: job.name, seed: job.seed, extinct: extinctTurn >= 0 ? 1 : 0, extinctTurn,
-    survivors: by.filter(Boolean).length, topShare: n ? +(Math.max(...by) / n).toFixed(3) : 0,
+  return { config: job.name, seed: job.seed, density: +(startPop / area).toFixed(4), extinct: extinctTurn >= 0 ? 1 : 0, extinctTurn,
+    survivors: by.filter(Boolean).length, alive250, alive500, oneTurn, topShare: n ? +(Math.max(...by) / n).toFixed(3) : 0,
     popFinal: n, popMean: Math.round(mean), popCV: mean ? +(sd / mean).toFixed(3) : 0,
-    frozen: frozenFor >= 50 ? 1 : 0, desert: +(desert / area).toFixed(3), meanVisits: +(visits / area).toFixed(3),
-    meanMat: n ? +(mat / n).toFixed(2) : 0, meanBelly: n ? +(bel / n).toFixed(2) : 0, meanAge: n ? +(age / n).toFixed(1) : 0,
-    budded, ms: Date.now() - t0 };
+    turnover: ct ? +(changes / ct / area).toFixed(4) : 0, frozen: frozenFor >= 50 ? 1 : 0,
+    desert: +(desert / (land || 1)).toFixed(3), poor: +(poor / (land || 1)).toFixed(3), usedLand: +(used / (land || 1)).toFixed(3),
+    meanVisits: +(visits / (land || 1)).toFixed(3), maxVisits: maxV, spared: 0,
+    meanBelly: n ? +(bel / n / 100).toFixed(2) : 0, meanAge: n ? +(age / n).toFixed(1) : 0, ms: Date.now() - t0 };
 }
 
 if (!isMainThread) {
