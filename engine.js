@@ -418,7 +418,7 @@ class Colony {
         hungry.push(i);
         if(this.migration) targets=this.destination(i,c,next,cnt,this.bellyOn?belly[i]:0);
         if(targets) targets=[targets,false];
-      } else if(!clocks[i] && !(this.resources && this.crowded(i,cnt))) targets=this.division(i,c,next,cnt,this.bellyOn?belly[i]:0);
+      } else if(!clocks[i] && !(this.resources && this.crowded(i,cnt))) targets=this.division(i,c,next,cnt,this.bellyOn?Math.floor(belly[i]/3):0); // daughters carry a third of the reserve
       if(targets){
         const [sites,bud]=targets; targets=sites;
         actions.push([i,targets,bud]);
@@ -429,6 +429,7 @@ class Colony {
       const j=this.roll(k+1);[actions[j],actions[k]]=[actions[k],actions[j]];
     }
     for(const [i,targets,bud] of actions){
+      const share=Math.floor(belly[i]/3); // division spends a third of the reserve; each new cell gets a third
       if(taken[i] || targets.some(j=>taken[j] || (!this.race && claims[j]>1))) continue;
       const c=next[i], move=!bud && targets.length===1;
       for(const j of targets){
@@ -441,13 +442,13 @@ class Colony {
         else {
           if(this.selection){ gMat[j]=this.mutate(gMat[i],1,10); gBelly[j]=this.mutate(gBelly[i],0,BELLY_MAX); clocks[j]=gMat[j]; }
           else { clocks[j]=gMat[j]=this.mature(c); gBelly[j]=this.traits[c].belly; }
-          age[j]=0; belly[j]=belly[i]; // a daughter takes the parent's reserve
+          age[j]=0; belly[j]=share;
           hue[j]=hue[i];
           if(this.hueOn && this.roll(2)===0) hue[j]=(hue[i]+(this.roll(4)?HUE_STEP:360-HUE_STEP))%360; // colour drifts, mostly up the wheel
         }
       }
       if(move)this.stats.moved++;
-      if(bud){ this.stats.budded++; clocks[i]=this.selection?gMat[i]:this.mature(c); continue; } // the parent stays and matures again
+      if(bud){ this.stats.budded++; clocks[i]=this.selection?gMat[i]:this.mature(c); belly[i]=share; continue; } // the parent stays and matures again
       if(this.resources)this.leave(i);
       next[i]=clocks[i]=belly[i]=age[i]=gMat[i]=gBelly[i]=ate[i]=hue[i]=shape[i]=pos[i]=0;
     }

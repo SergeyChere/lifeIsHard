@@ -59,20 +59,20 @@ ok(o(4, [1,1,1,1,0]) === 0, 'four neighbours of any cultures: overcrowding');
   ok(s.depleted[i] && s.ready[i] > s.season, 'eating the soil empty still makes it rest');
 }
 {
-  // a reserve of a turn lets a cell divide onto dead soil; daughters take the parent's reserve
+  // daughters carry a third of the reserve; with a third of at least one turn they can settle dead soil
   let crossed = 0;
   for (let k = 0; k < 30; k++) {
     const s = new Colony(); s.bellyOn = true; const p = id(100,100);
-    s.paint(p,1); s.clocks[p] = 1; s.belly[p] = 120; s.food[p] = 2; // too little food to stay: it leaves
+    s.paint(p,1); s.clocks[p] = 1; s.belly[p] = 300; s.food[p] = 2; // full reserve; too little food to stay: it leaves
     for (const [dx,dy] of N8) { s.food[id(100+dx,100+dy)] = 0; s.ready[id(100+dx,100+dy)] = 1e6; }
     s.step();
     const kids = [...s.board.keys()].filter(i => s.board[i]);
-    if (kids.length === 2 && kids.every(i => s.food[i] === 0 && s.belly[i] >= 100)) crossed++;
+    if (kids.length === 2 && kids.every(i => s.food[i] === 0 && s.belly[i] === 100)) crossed++;
   }
-  ok(crossed === 30, 'with a reserve of a turn, daughters can settle dead soil and carry the reserve');
-  const thin = new Colony(); thin.bellyOn = true; const q = id(100,100); thin.paint(q,1); thin.clocks[q] = 1; thin.belly[q] = 50;
+  ok(crossed === 30, 'a parent with a full reserve (3 turns) leaves; each daughter gets a third (1 turn) and can settle dead soil');
+  const thin = new Colony(); thin.bellyOn = true; const q = id(100,100); thin.paint(q,1); thin.clocks[q] = 1; thin.belly[q] = 250;
   for (const [dx,dy] of N8) { thin.food[id(100+dx,100+dy)] = 0; thin.ready[id(100+dx,100+dy)] = 1e6; }
-  thin.step(); ok(thin.board[q] === 1 && pop(thin) === 1, 'less than a turn of reserve: no division onto dead soil');
+  thin.step(); ok(thin.board[q] === 1 && pop(thin) === 1, 'a third under one turn: no division onto dead soil');
   const s = new Colony(); const p = id(100,100); s.paint(p,1); s.clocks[p] = 1;
   for (const [dx,dy] of N8) { s.food[id(100+dx,100+dy)] = 0; s.ready[id(100+dx,100+dy)] = 1e6; }
   s.step(); ok(s.board[p] === 1 && pop(s) === 1, 'Endurance off: no division onto dead soil');
@@ -156,5 +156,13 @@ ok(o(4, [1,1,1,1,0]) === 0, 'four neighbours of any cultures: overcrowding');
   s.setLand(null); ok(s.cap.every(c => c === 10), 'varied land off: every site holds 10 again');
   const r1 = new Colony(); r1.setLand(1); r1.randomize(555); const r2 = new Colony(); r2.setLand(2); r2.randomize(555);
   ok(r1.cap.join() === r2.cap.join() && r1.board.join() === r2.board.join(), 'Randomize with varied land derives the land from the layout seed');
+}
+
+// division spends a third of the reserve: both forms pass a third to each new cell
+{
+  const s = new Colony(); s.bellyOn = true; s.resources = true; const p = id(120,120);
+  s.paint(p,1); s.clocks[p] = 1; s.belly[p] = 300; s.step();
+  const cellsNow = [...s.board.keys()].filter(i => s.board[i]);
+  ok(cellsNow.length === 2 && cellsNow.includes(p) && cellsNow.every(i => s.belly[i] === 100), `keeping its site on rich land: parent and daughter each keep a third (${cellsNow.map(i => s.belly[i])})`);
 }
 };
