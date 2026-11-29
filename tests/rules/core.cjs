@@ -75,20 +75,20 @@ ok(outcome(2, 1, 0) === 2 && outcome(2, 2, 0) === 1, 'blue: tie keeps, majority 
   ok(s.food[i] === 5, 'food belongs to site, shared between colours');
 }
 
-// 6. depletion, rest 10 turns, regrow 1/turn, delay grows 10,11,12, history kept across colours
+// 6. depletion, rest 10 turns, regrow 1/turn; each exhaustion is a use: rests grow 10, 11, 12 (forgiveness off here)
 {
-  const s = fresh(); s.migration = false;
+  const s = fresh(); s.migration = false; s.forgiveness = false;
   const i = id(100,100); s.paint(i,1); s.clocks[i] = 250;
   let t = 0; while (s.board[i]) { s.step(); t++; }
-  ok(t === 10 && s.food[i] === 0 && s.depleted[i], `migration off: exhausted cell dies in place after ${t} turns`);
+  ok(t === 10 && s.food[i] === 0 && s.depleted[i] && s.visits[i] === 1, `migration off: exhausted cell dies in place after ${t} turns; one use counted`);
   const restTurns = () => { let n = 0; while (s.food[s_i] === 0) { s.step(); n++; if (n > 100) break; } return n - 1; };
   const s_i = i;
   let rest = restTurns();
   ok(rest === 10, `fully depleted site rests 10 full turns (got ${rest})`);
   s.step(); ok(s.food[i] === 2, 'then regrows 1 per turn');
   for (let k = 0; k < 20; k++) s.step(); ok(s.food[i] === 10, 'regrowth stops at cap 10');
-  // resettle with other colour -> visits 1, next delay 11
-  s.paint(i,2); s.clocks[i] = 250; ok(s.visits[i] === 1, 'resettling depleted land counts a return');
+  // resettling alone is not a use; exhausting it again is
+  s.paint(i,2); s.clocks[i] = 250; ok(s.visits[i] === 1, 'resettling is not a use');
   while (s.board[i]) s.step();
   rest = restTurns(); ok(rest === 11, `second exhaustion rests 11 (got ${rest}), history kept across colour change`);
   while (s.food[i] < 10) s.step();

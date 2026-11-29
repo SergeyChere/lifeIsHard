@@ -214,11 +214,11 @@ function describe(s){
   }else parts.push('Empty');
   const resting=sim.resources&&!c&&!sim.food[s]&&sim.cap[s];
   const wait=resting?Math.max(0,sim.ready[s]-sim.season-1):0;
-  const fallow=sim.resources&&sim.forgiveness&&sim.visits[s]&&!c&&sim.food[s]===sim.cap[s];
-  parts.push('Food '+sim.food[s]+'/'+sim.cap[s],'Returns '+sim.visits[s],'Exhaustion delay '+(10+sim.visits[s])+' turns');
+  const fallow=sim.resources&&sim.forgiveness&&sim.visits[s]&&!c;
+  parts.push('Food '+sim.food[s]+'/'+sim.cap[s],'Uses '+sim.visits[s],'Next rest '+(REST+sim.visits[s])+' turns');
   if(!sim.cap[s])parts.push('Barren');
   if(wait)parts.push('Rest remaining '+wait);
-  if(fallow)parts.push('Fallow '+sim.fallow[s]+'/'+FORGIVE);
+  if(fallow)parts.push('Forgiving '+sim.fallow[s]+'/'+(REST+sim.visits[s]));
   return parts.join(' · ');
 }
 

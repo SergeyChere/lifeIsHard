@@ -17,19 +17,23 @@ const id = (x, y) => y * SIDE + x;
 // The comparison with the original engine ended on 2026-11-28: division now always has two forms
 // (keep the site, or leave it), and with food on crowding no longer kills.
 
-// forgiveness: one return is erased after 20 turns at full food
+// forgiveness: every empty turn counts from the moment the site empties; 10 + r turns forget one use
 {
   const s = new N.Colony(); s.migration = false; const i = id(100,100);
   s.visits[i] = 2; s.depleted[i] = 1;
-  for (let t = 0; t < 19; t++) s.step();
-  ok(s.visits[i] === 2, 'no forgiveness before 20 fallow turns');
-  s.step(); ok(s.visits[i] === 1, 'one return erased after 20 turns at full food');
-  for (let t = 0; t < 20; t++) s.step(); ok(s.visits[i] === 0, 'second return erased after 20 more');
+  for (let t = 0; t < 11; t++) s.step();
+  ok(s.visits[i] === 2, 'no forgiveness before 10 + 2 = 12 empty turns');
+  s.step(); ok(s.visits[i] === 1, 'one use forgotten after 12 empty turns');
+  for (let t = 0; t < 10; t++) s.step(); ok(s.visits[i] === 1, 'the next takes 10 + 1 = 11 turns: not yet after 10');
+  s.step(); ok(s.visits[i] === 0, 'second use forgotten after 11 more');
   for (let t = 0; t < 40; t++) s.step(); ok(s.visits[i] === 0, 'never below 0');
   const f = new N.Colony(); f.forgiveness = false; f.visits[i] = 2; for (let t = 0; t < 60; t++) f.step();
   ok(f.visits[i] === 2, 'forgiveness off: history kept');
-  const g = new N.Colony(); g.visits[i] = 2; g.food[i] = 9; for (let t = 0; t < 20; t++) g.step();
-  ok(g.visits[i] === 2, 'turns spent regrowing do not count as fallow');
+  const g = new N.Colony(); g.visits[i] = 2; g.food[i] = 5; for (let t = 0; t < 12; t++) g.step();
+  ok(g.visits[i] === 1, 'turns spent regrowing count too');
+  const h = new N.Colony(); h.migration = false; h.visits[i] = 2; h.paint(i, 1); h.clocks[i] = 250; h.belly[i] = 0;
+  for (let t = 0; t < 5; t++) h.step();
+  ok(h.visits[i] === 2 && h.fallow[i] === 0, 'an occupied site does not forgive');
 }
 
 // traits: maturity range per colour

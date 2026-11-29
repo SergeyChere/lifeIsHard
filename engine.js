@@ -3,7 +3,7 @@ let SIDE = 200;
 let AREA = SIDE * SIDE;
 const MIN_SIDE = 10, MAX_SIDE = 200;
 const CAPACITY = 10;   // most food a site can hold
-const FORGIVE = 20;    // turns at full food that erase one return from a site's history
+const REST = 10;       // soil memory r: an exhausted site rests REST + r turns; REST + r empty turns in a row forget one use
 const CULTURES = 5;    // 1 red, 2 blue, 3 yellow, 4 green, 5 white
 const STRIDE = 8;      // per-site slot width in neighbor tallies (index = color)
 const MUTATION = 0.2;  // chance per gene that a daughter differs from its parent by one step
@@ -235,7 +235,8 @@ class Colony {
   // that was already dead (belly-fed, or a cell placed there by hand) adds no waiting turns.
   leave(i) {
     if (!this.food[i] && this.cap[i]) {
-      if (this.ate[i]) { this.depleted[i]=1; this.ready[i]=this.season+11+this.visits[i]; }
+      // one more use of the land: this rest still counts the earlier uses, the next one will be a turn longer
+      if (this.ate[i]) { this.depleted[i]=1; this.ready[i]=this.season+REST+1+this.visits[i]; this.visits[i]++; }
     } else if (this.food[i]) this.ready[i]=0;
     this.ate[i]=0;
   }
@@ -243,7 +244,6 @@ class Colony {
     const old=this.board[i];
     if(old===c) return false; // a cell can be placed anywhere; on land without food the rules decide its fate
     if(this.resources && !c) this.leave(i);
-    if(this.resources && c && !old && this.depleted[i] && this.food[i]) this.visits[i]++;
     this.board[i]=c; this.fallow[i]=0;
     if (c) {
       const m=this.mature(c);
@@ -363,8 +363,9 @@ class Colony {
     for(let i=0;i<AREA;i++){
       if(!this.board[i]){
         if(this.resources){
-          if(this.food[i]<this.cap[i]){ if(this.ready[i]<=this.season) this.food[i]++; this.fallow[i]=0; }
-          else if(this.forgiveness && this.visits[i] && ++this.fallow[i]>=FORGIVE){ this.visits[i]--; this.fallow[i]=0; }
+          if(this.food[i]<this.cap[i] && this.ready[i]<=this.season) this.food[i]++;
+          // forgiveness counts every empty turn from the moment the site empties; the more used, the longer it takes
+          if(this.forgiveness && this.visits[i] && ++this.fallow[i]>=REST+this.visits[i]){ this.visits[i]--; this.fallow[i]=0; }
         }
         continue;
       }
@@ -435,7 +436,6 @@ class Colony {
       for(const j of targets){
         if(next[j] && (this.hueOn ? hueDist(hue[j],hue[i])<KIN : next[j]===c))this.stats.own++;
         else if(next[j])this.stats.enemy++;
-        else if(this.resources && this.depleted[j] && this.food[j])this.visits[j]++;
         next[j]=c; taken[j]=1; ate[j]=0; starved[j]=0;
         shape[j]=shape[i]; pos[j]=pos[i];
         if(move){ clocks[j]=clocks[i]; age[j]=age[i]; gMat[j]=gMat[i]; gBelly[j]=gBelly[i]; belly[j]=belly[i]; hue[j]=hue[i]; }
