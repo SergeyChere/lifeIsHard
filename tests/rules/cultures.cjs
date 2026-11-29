@@ -63,7 +63,7 @@ ok(o(4, [1,1,1,1,0]) === 0, 'four neighbours of any cultures: overcrowding');
   let crossed = 0;
   for (let k = 0; k < 30; k++) {
     const s = new Colony(); s.bellyOn = true; const p = id(100,100);
-    s.paint(p,1); s.clocks[p] = 1; s.belly[p] = 120;
+    s.paint(p,1); s.clocks[p] = 1; s.belly[p] = 120; s.food[p] = 2; // too little food to stay: it leaves
     for (const [dx,dy] of N8) { s.food[id(100+dx,100+dy)] = 0; s.ready[id(100+dx,100+dy)] = 1e6; }
     s.step();
     const kids = [...s.board.keys()].filter(i => s.board[i]);
@@ -89,7 +89,7 @@ ok(o(4, [1,1,1,1,0]) === 0, 'four neighbours of any cultures: overcrowding');
   const moved = [...m.board.keys()].find(k => m.board[k]);
   ok(moved !== undefined && m.age[moved] === 1, 'migrants keep their age');
   const d = new Colony(); d.aging = true; d.paint(j,1); d.clocks[j] = 1; d.age[j] = 15; d.step();
-  ok([...d.board.keys()].filter(k => d.board[k]).every(k => d.age[k] === 0), 'daughters are born at age 0');
+  ok([...d.board.keys()].filter(k => d.board[k] && k !== j).every(k => d.age[k] === 0) && (!d.board[j] || d.age[j] === 16), 'daughters are born at age 0; a parent that keeps its site keeps its age');
 }
 
 // placing by hand on exhausted soil: allowed, adds no rest and no return
@@ -124,14 +124,14 @@ ok(o(4, [1,1,1,1,0]) === 0, 'four neighbours of any cultures: overcrowding');
   let same = 0, diff = 0, total = 0;
   for (let k = 0; k < 400; k++) {
     s.clear(); const p = id(100,100); s.paint(p,1); s.gMat[p] = 5; s.gBelly[p] = 3; s.clocks[p] = 1; s.step();
-    for (let i = 0; i < AREA; i++) if (s.board[i]) {
+    for (let i = 0; i < AREA; i++) if (s.board[i] && i !== p) { // daughters only (a parent may keep its site)
       total++; if (s.gMat[i] === 5) same++; else diff++;
       if (Math.abs(s.gMat[i] - 5) > 1 || Math.abs(s.gBelly[i] - 3) > 1 || s.clocks[i] !== s.gMat[i]) { ok(false, 'mutation step too large'); k = 1e9; break; }
     }
   }
   ok(diff > total * .1 && diff < total * .3, `about 20% of daughters mutate maturity (${diff}/${total})`);
   const f = new Colony(); f.resources = false; f.paint(id(5,5),1); f.clocks[id(5,5)] = 1; f.traits[1].min = f.traits[1].max = 4; f.step();
-  ok([...f.board.keys()].filter(k => f.board[k]).every(k => f.clocks[k] === 4), 'selection off: daughters follow the culture settings');
+  ok([...f.board.keys()].filter(k => f.board[k] && k !== id(5,5)).every(k => f.clocks[k] === 4), 'selection off: daughters follow the culture settings');
   // evolution happens: fast maturity spreads
   const e = new Colony(); e.selection = true; e.randomize(99, [1,2]);
   const avg = () => { let n = 0, m = 0; for (let i = 0; i < AREA; i++) if (e.board[i]) { n++; m += e.gMat[i]; } return m / n; };

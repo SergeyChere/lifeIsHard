@@ -142,7 +142,7 @@ class Colony {
   set wrap(on) { on = !!on; if (on !== WRAP) { WRAP = on; buildGrid(); if (this.landSeed !== null) this.setLand(this.landSeed); } }
   constructor() {
     this.race = this.resources = this.migration = this.forgiveness = true;
-    this.bellyOn = this.aging = this.selection = this.hueOn = this.budding = this.gradual = false;
+    this.bellyOn = this.aging = this.selection = this.hueOn = this.gradual = false;
     this.traits = {};
     for (let c = 1; c <= CULTURES; c++) this.traits[c] = {min:3, max:6, raid:true, belly:2, life:15}; // belly: endurance 0.2
     this.cap = new Uint8Array(AREA).fill(CAPACITY); this.landSeed = null;
@@ -324,12 +324,12 @@ class Colony {
     for(const o of options){ const s=score(o); if(s>top){top=s;picks=[];} if(s===top) picks.push(o); }
     return picks[this.roll(picks.length)];
   }
-  // A mature cell reproduces: returns [targets, bud] or null.
-  // Without Budding it always splits. With Budding: on food, it buds while its site holds enough food
-  // for another full maturity; without food, it splits only if the split lands somewhere freer than here.
+  // Division, in one of two forms: keep the site and take one more (the parent stays, one daughter beside it),
+  // or leave the site and take two others. Returns [targets, keeps] or null.
+  // On food it keeps its site while the site holds enough food for another full maturity;
+  // without food it leaves only if the two daughters land somewhere freer than here.
   division(i,c,board,cnt,belly) {
-    const pairs=this.splits(i,c,board,cnt,belly,this.budding&&!this.resources);
-    if(!this.budding) return pairs.length?[pairs[this.roll(pairs.length)],false]:null;
+    const pairs=this.splits(i,c,board,cnt,belly,!this.resources);
     const sites=this.buds(i,c,board,cnt,belly);
     if(!pairs.length && !sites.length) return null;
     if(this.resources){

@@ -1,4 +1,4 @@
-// Division, budding, wrap edges, gradual culture. Run through tests/engine.test.cjs.
+// Division (keep the site or leave it), wrap edges, gradual culture. Run through tests/engine.test.cjs.
 module.exports = (env) => {
 const ok = env.ok;
 const fs = require('fs'), vm = require('vm');
@@ -19,39 +19,39 @@ const lone = (setup, seed) => {
 {
   let bad = 0;
   for (let seed = 1; seed <= 60; seed++) {
-    const [s, i] = lone({resources: false}, seed); s.step();
+    const [s, i] = lone({}, seed); s.food[i] = 2; s.step(); // too little food to stay: it leaves
     const d = cells(s);
     if (d.length !== 2 || d.includes(i) || d.some(j => far(i, j) !== 1)) bad++;
   }
-  ok(bad === 0, 'a lone cell splits into two daughters, always on two of its 8 neighbours');
+  ok(bad === 0, 'a cell that leaves puts two daughters on two of its 8 neighbours');
 }
 
-// Budding without food: a lone cell has more room where it stands, so it buds
+// Keeping the site without food: a lone cell has more room where it stands, so it buds
 {
-  const [s, i] = lone({resources: false, budding: true}, 7); s.step();
+  const [s, i] = lone({resources: false}, 7); s.step();
   const d = cells(s);
   ok(d.length === 2 && s.board[i] === 1 && far(i, d.find(j => j !== i)) === 1, 'food off: a lone cell buds and stays put');
-  ok(s.clocks[i] >= 3 && s.clocks[i] <= 6, 'the budding parent starts a new maturity');
-  ok(s.stats.budded === 1, 'budding is counted');
+  ok(s.clocks[i] >= 3 && s.clocks[i] <= 6, 'a parent that keeps its site starts a new maturity');
+  ok(s.stats.budded === 1, 'keeping the site is counted');
 }
-// Budding without food: crowded on one side, it splits away to freer land
+// Keeping the site without food: crowded on one side, it splits away to freer land
 {
-  const s = new Colony(); s.resources = false; s.budding = true; s.seed = 11;
+  const s = new Colony(); s.resources = false; s.seed = 11;
   const i = id(100, 100); s.paint(i, 1); s.clocks[i] = 0;
   for (const [x, y] of [[99, 99], [99, 101]]) { s.paint(id(x, y), 1); s.clocks[id(x, y)] = 50; }
   s.step();
   ok(!s.board[i] && cells(s).length >= 3, 'food off: with neighbours crowding it, the cell splits onto freer land');
 }
-// Budding with food: buds while its site can feed another maturity, splits when it cannot
+// Keeping the site with food: buds while its site can feed another maturity, splits when it cannot
 {
-  const [s, i] = lone({budding: true}, 3); s.step();
+  const [s, i] = lone({}, 3); s.step();
   ok(s.board[i] === 1 && cells(s).length === 2, 'food on: a full site lets the parent bud and stay');
-  const [t, k] = lone({budding: true}, 3); t.food[k] = 3; t.step();
+  const [t, k] = lone({}, 3); t.food[k] = 3; t.step();
   ok(!t.board[k] && cells(t).length === 2, 'food on: a site with too little food left makes the parent split away');
 }
-// a budding parent never crowds itself: with 3 neighbours already it splits instead of budding
+// a parent that keeps its site never crowds itself: with 3 neighbours already it leaves instead
 {
-  const s = new Colony(); s.resources = false; s.budding = true; s.race = false; s.seed = 5;
+  const s = new Colony(); s.resources = false; s.race = false; s.seed = 5;
   const i = id(100, 100); s.paint(i, 1); s.clocks[i] = 0;
   for (const [x, y] of [[99, 99], [99, 100], [99, 101]]) { s.paint(id(x, y), 1); s.clocks[id(x, y)] = 50; }
   s.step();
@@ -63,7 +63,7 @@ const lone = (setup, seed) => {
   const key = (i, j) => [(j % SIDE) - (i % SIDE), Math.floor(j / SIDE) - Math.floor(i / SIDE)].join(',');
   const pair = (a, b) => [a, b].sort().join(' ');
   const seen = new Set(); let bad = 0;
-  for (const setup of [{}, {resources: false}, {race: false}, {budding: true}, {budding: true, resources: false}]) {
+  for (const setup of [{}, {resources: false}, {race: false}, {migration: false}, {wrap: false}]) {
     const s = new Colony(); Object.assign(s, setup); s.randomize(31);
     const plain = s.division.bind(s);
     s.division = (i, ...rest) => { const r = plain(i, ...rest); if (r && !r[1]) { const [a, b] = r[0]; if (far(i, a) !== 1 || far(i, b) !== 1 || a === b) bad++; seen.add(pair(key(i, a), key(i, b))); } return r; };

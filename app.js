@@ -618,9 +618,9 @@ function applyHash(hash){
   const size=p.has('n')?Number(p.get('n')):200;
   if(!Number.isInteger(size)||size<MIN_SIDE||size>MAX_SIDE)throw new Error('size');
   if(size!==SIDE)setBoardSize(size,true);
-  // r: the current rules (FLAGS then land). f: older links, which also carried L-shaped reach (now removed).
+  // r: the current rules (FLAGS then land). Older r links also carried Budding; f links also L-shaped reach (both removed).
   let flags=p.get('r')||p.get('f')||'11110000';const traits=decodeTraits(p.get('t')||encodeTraits(sim.traits)),seed=Number(p.get('s'))>>>0;
-  if(p.has('r')?!new RegExp('^[01]{'+(FLAGS.length+1)+'}$').test(flags):!/^([01]{8,9}|[01]{11,13})$/.test(flags))throw new Error('flags');
+  if(p.has('r')?!new RegExp('^[01]{'+(FLAGS.length+1)+','+(FLAGS.length+2)+'}$').test(flags):!/^([01]{8,9}|[01]{11,13})$/.test(flags))throw new Error('flags');
   if(!p.has('r')){
   if(flags.length===8)flags=flags.slice(0,7)+'0'+flags[7]; // links made before New color (colour evolution)
   if(flags.length===9)flags=flags.slice(0,8)+'00'+flags[8]; // links made before Budding and L-shaped reach
@@ -628,6 +628,7 @@ function applyHash(hash){
   if(flags.length===12)flags=flags.slice(0,11)+'0'+flags[11]; // links made before Gradual culture
   flags=flags.slice(0,9)+flags.slice(10); // drop L-shaped reach
   }
+  if(flags.length===FLAGS.length+2)flags=flags.slice(0,8)+flags.slice(9); // drop Budding: division always has both forms
   const cells=p.has('b')?decodeBoard(p.get('b')):null;
   const used=p.has('p')?[...p.get('p')].map(Number):[1,2];
   if(!used.length||used.some(c=>!IDS.includes(c)))throw new Error('pool');

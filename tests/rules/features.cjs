@@ -9,21 +9,13 @@ function load(path) {
   vm.runInContext(fs.readFileSync(path, 'utf8') + ';this.Colony=Colony;this.SIDE=SIDE;this.AREA=AREA;', ctx);
   return ctx;
 }
-const N = load(env.engine), O = load(env.original);
+const N = load(env.engine);
 const {SIDE, AREA} = N;
 const id = (x, y) => y * SIDE + x;
 
 // identical to the original engine with forgiveness off (forgiveness only acts after 20 fallow turns)
-// With food on, crowding no longer kills (2026-11-28), so only the food-off game still matches the original engine.
-for (const flags of [{race:true,resources:false,migration:true},{race:false,resources:false,migration:false}]) {
-  const a = new N.Colony(), b = new O.Colony();
-  Object.assign(a, flags, {forgiveness:false}); Object.assign(b, flags);
-  a.seed = b.seed = 123456789;
-  for (let i = 0; i < AREA; i++) if ((i * 2654435761 >>> 0) % 7 === 0) { const c = 1 + (i % 2); a.paint(i, c); b.paint(i, c); }
-  let same = true;
-  for (let t = 0; t < 120 && same; t++) { a.step(); b.step(); same = a.board.join() === b.board.join() && a.food.join() === b.food.join() && a.visits.join() === b.visits.join(); }
-  ok(same, `defaults reproduce the original engine for 120 turns ${JSON.stringify(flags)}`);
-}
+// The comparison with the original engine ended on 2026-11-28: division now always has two forms
+// (keep the site, or leave it), and with food on crowding no longer kills.
 
 // forgiveness: one return is erased after 20 turns at full food
 {
@@ -56,7 +48,7 @@ for (const flags of [{race:true,resources:false,migration:true},{race:false,reso
     let took = 0;
     for (let k = 0; k < 40; k++) {
       const s = new N.Colony(); s.traits[1].raid = raid; s.migration = false;
-      const p = id(100,100); s.paint(p,1); s.clocks[p] = 1;
+      const p = id(100,100); s.paint(p,1); s.clocks[p] = 1; s.food[p] = 2; // too little food to stay: it leaves
       // block all empty neighbours by making them food-less & resting, except an opposite pair holding blue cells
       for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]) { s.food[id(100+dx,100+dy)] = 0; s.ready[id(100+dx,100+dy)] = 1e6; }
       s.food[id(99,100)] = 5; s.paint(id(99,100),2); s.clocks[id(99,100)] = 200; s.food[id(101,100)] = 5; s.ready[id(101,100)] = 0;

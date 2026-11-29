@@ -1,4 +1,4 @@
-// Budding and Gradual culture in the page: checkboxes, play, links. Run through tests/ui/ui.test.cjs.
+// Division and Gradual culture in the page: checkboxes, play, links. Run through tests/ui/ui.test.cjs.
 const { chromium } = require('playwright');
 module.exports = async ({ url, chrome, ok }) => {
   const browser = await chromium.launch({ executablePath: chrome });
@@ -6,31 +6,27 @@ module.exports = async ({ url, chrome, ok }) => {
   const page = await ctx.newPage(); const errors = [];
   page.on('pageerror', e => errors.push(String(e))); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   await page.goto(url, { waitUntil: 'load' });
-  ok(await page.isVisible('#budding') && await page.locator('#leap').count() === 0, 'Budding is in Rules; L-shaped reach is gone');
-  ok(await page.evaluate(() => !sim.budding) && !(await page.isChecked('#budding')), 'Budding is off by default');
-  await page.check('#budding');
-  ok(await page.evaluate(() => sim.budding), 'the checkbox switches Budding on');
-  // one lone cell, food off: it buds and stays
+  ok(await page.locator('#budding').count() === 0 && await page.locator('#leap').count() === 0, 'no Budding or L-shaped reach checkboxes: division always has both forms');
+  // one lone cell, food off, room all round: it keeps its site and places one daughter
   await page.uncheck('#resources');
   await page.evaluate(() => { sim.clear(); const i = 100 * SIDE + 100; sim.paint(i, 1); sim.clocks[i] = 0; snapshot(); draw(); });
   await page.click('#step');
-  ok(await page.evaluate(() => sim.board[100 * SIDE + 100] === 1 && sim.board.filter(Boolean).length === 2), 'a lone cell buds: the parent stays and one daughter appears');
+  ok(await page.evaluate(() => sim.board[100 * SIDE + 100] === 1 && sim.board.filter(Boolean).length === 2), 'a lone cell keeps its site and one daughter appears');
   await page.check('#resources');
   await page.click('#random'); await page.evaluate(() => { for (let k = 0; k < 60; k++) advance(); draw(); });
-  ok(await page.evaluate(() => sim.turn === 60 && sim.board.some(Boolean)), 'a random game plays with Budding on');
+  ok(await page.evaluate(() => sim.turn === 60 && sim.board.some(Boolean)), 'a random game plays');
   await page.click('#share');
   const link = await page.evaluate(() => navigator.clipboard.readText());
-  const p2 = await ctx.newPage(); await p2.goto(link, { waitUntil: 'load' });
-  ok(await p2.evaluate(() => sim.budding && document.getElementById('budding').checked), 'a link carries Budding');
-  await p2.close();
-  const old = link.replace(/r=([01]{8})[01]{3}([01])/, 'f=$1$2');
-  const p3 = await ctx.newPage(); await p3.goto(old, { waitUntil: 'load' });
-  ok(await p3.evaluate(() => !sim.budding && sim.board.some(Boolean)), 'an older 9-flag link opens with Budding off');
+  ok(/[?&#]r=[01]{11}(&|$)/.test(link.split('#')[1].replace(/^/, '#')), 'links carry 11 flags');
+  // a 12-flag r link from when Budding was a checkbox: its bit is dropped, the rest read in place
+  const withBud = link.replace(/r=([01]{8})([01]{3})/, (m, a, b) => 'r=' + a + '1' + b);
+  const p3 = await ctx.newPage(); await p3.goto(withBud, { waitUntil: 'load' });
+  ok(await p3.evaluate(() => !('budding' in sim) && sim.board.some(Boolean) && sim.wrap === false), 'an older link with Budding opens, the bit ignored');
   await p3.close();
-  // a 13-flag link from before L-shaped reach was removed: its knight bit is ignored, the rest is read in place
-  const withLeap = link.replace(/r=([01]{9})([01]{2})([01])/, (m, a, b, c) => 'f=' + a + '1' + b + c);
-  const p6 = await ctx.newPage(); await p6.goto(withLeap, { waitUntil: 'load' });
-  ok(await p6.evaluate(() => sim.budding && !('leap' in sim && sim.leap) && sim.board.some(Boolean)), 'an older link with L-shaped reach on opens, the knight move ignored');
+  // a 13-flag f link (with L-shaped reach and Budding)
+  const f13 = link.replace(/r=([01]{8})([01]{3})/, (m, a, b) => 'f=' + a + '11' + b);
+  const p6 = await ctx.newPage(); await p6.goto(f13, { waitUntil: 'load' });
+  ok(await p6.evaluate(() => sim.board.some(Boolean) && !('leap' in sim)), 'an older link with L-shaped reach and Budding opens');
   await p6.close();
   // Gradual culture: checkbox, drawing, links
   ok(await page.isVisible('#gradual') && !(await page.isChecked('#gradual')), 'Gradual culture is in Rules, off by default');
@@ -44,7 +40,7 @@ module.exports = async ({ url, chrome, ok }) => {
   const p4 = await ctx.newPage(); await p4.goto(glink, { waitUntil: 'load' });
   ok(await p4.evaluate(() => sim.gradual && document.getElementById('gradual').checked), 'a link carries Gradual culture');
   await p4.close();
-  const p5 = await ctx.newPage(); await p5.goto(glink.replace(/r=([01]{9})([01])[01]([01])/, (m, a, w, l) => 'f=' + a + '0' + w + l), { waitUntil: 'load' });
+  const p5 = await ctx.newPage(); await p5.goto(glink.replace(/r=([01]{8})([01])[01]([01])/, (m, a, w, l) => 'f=' + a + '00' + w + l), { waitUntil: 'load' });
   ok(await p5.evaluate(() => !sim.gradual), 'an older 12-flag link opens with Gradual culture off');
   await p5.close();
   ok(errors.length === 0, 'no errors' + (errors.length ? ': ' + errors.join(' | ') : ''));

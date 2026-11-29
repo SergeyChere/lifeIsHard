@@ -26,12 +26,12 @@ ok(outcome(2, 1, 0) === 2 && outcome(2, 2, 0) === 1, 'blue: tie keeps, majority 
   for (const [x, y] of [[0,0],[199,0],[0,199],[199,199],[0,100],[100,0]]) {
     const t = fresh(); t.resources = false; t.paint(id(x,y),1); t.clocks[id(x,y)] = 1;
     t.step();
-    ok(pop(t) === 2 && !t.board[id(x,y)], `corner/edge (${x},${y}) cell divides into two daughters`);
+    ok(pop(t) >= 2, `corner/edge (${x},${y}) cell divides (keeping its site or leaving it)`);
   }
-  const m = fresh(); m.resources = false; m.paint(id(50,50),2); m.clocks[id(50,50)] = 1; m.step();
+  const m = fresh(); m.paint(id(50,50),2); m.clocks[id(50,50)] = 1; m.food[id(50,50)] = 2; m.step(); // too little food to stay: it leaves
   const ds = [...m.board.keys()].filter(i => m.board[i]);
   const [a, b] = ds.map(i => [i % SIDE, Math.floor(i / SIDE)]);
-  ok(ds.length === 2 && a[0] + b[0] === 100 && a[1] + b[1] === 100, 'centre cell uses an opposite pair');
+  ok(ds.length === 2 && a[0] + b[0] === 100 && a[1] + b[1] === 100, 'a centre cell that leaves uses an opposite pair');
 }
 
 // 3. race off: contested claims wait, only empty land is used
