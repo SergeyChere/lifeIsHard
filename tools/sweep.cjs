@@ -6,9 +6,9 @@
 'use strict';
 const { Worker, isMainThread, parentPort, workerData } = require('node:worker_threads');
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), vm = require('node:vm');
-const FLAGS = ['race','resources','migration','forgiveness','bellyOn','aging','selection','soilMemory','thrift'];
+const FLAGS = ['race','resources','migration','forgiveness','bellyOn','aging','selection','soilMemory','thrift','conversion'];
 const NEEDS_FOOD = ['migration','forgiveness','bellyOn'];
-const COLUMNS = ['config','seed','density','extinct','extinctTurn','survivors','alive250','alive500','oneTurn','topShare','popFinal','popMean','popCV',
+const COLUMNS = ['config','seed','density','peakTurn','peakPop','allDie','allLive','extinct','extinctTurn','survivors','alive250','alive500','oneTurn','topShare','popFinal','popMean','popCV',
   'turnover','frozen','desert','poor','usedLand','meanVisits','maxVisits','spared','meanBelly','meanAge','ms'];
 
 function play(job) {
@@ -27,7 +27,8 @@ function play(job) {
   const area = ctx.AREA();
   let extinctTurn = -1, frozenFor = 0, prev = s.board.slice(), alive250 = 0, alive500 = 0, oneTurn = -1, changes = 0, ct = 0;
   const startPop = s.board.reduce((a, v) => a + (v ? 1 : 0), 0);
-  const pops = [];
+  const startCults = new Set(Array.from(s.board).filter(Boolean)).size;
+  const pops = [], curve = [], aliveCurve = [], ageCurve = []; let peakPop = startPop, peakTurn = 0;
   for (let t = 1; t <= job.turns; t++) {
     s.step();
     let n = 0; const by = [0,0,0,0,0,0], ch = []; let diff = 0;
@@ -35,8 +36,10 @@ function play(job) {
     const alive = by.filter(Boolean).length;
     if (t === 250) alive250 = alive; if (t === 500) alive500 = alive;
     if (oneTurn < 0 && alive <= 1) oneTurn = t;
+    if (n > peakPop) { peakPop = n; peakTurn = t; }
+    if (t % 10 === 0) { curve.push(n); aliveCurve.push(alive); let a = 0; for (let i = 0; i < area; i++) if (s.board[i]) a += s.age[i]; ageCurve.push(n ? +(a / n).toFixed(2) : null); }
     if (t > job.turns / 2) { pops.push(n); changes += diff; ct++; }
-    if (!n) { extinctTurn = t; break; }
+    if (!n) { extinctTurn = t; for (let k = t + 1; k <= job.turns; k++) if (k % 10 === 0) { curve.push(0); aliveCurve.push(0); ageCurve.push(null); } break; }
     frozenFor = diff === 0 && s.board.every((v, i) => v === prev[i]) ? frozenFor + 1 : 0; prev = s.board.slice();
   }
   const by = new Array(6).fill(0); let bel = 0, age = 0, n = 0, desert = 0, poor = 0, visits = 0, used = 0, maxV = 0, land = 0;
@@ -50,7 +53,8 @@ function play(job) {
   }
   const mean = pops.length ? pops.reduce((a, b) => a + b, 0) / pops.length : 0;
   const sd = pops.length ? Math.sqrt(pops.reduce((a, b) => a + (b - mean) ** 2, 0) / pops.length) : 0;
-  return { config: job.name, seed: job.seed, density: +(startPop / area).toFixed(4), extinct: extinctTurn >= 0 ? 1 : 0, extinctTurn,
+  return { curve, aliveCurve, ageCurve, peakTurn, peakPop, allDie: extinctTurn >= 0 ? 1 : 0,
+    allLive: by.filter(Boolean).length === 5 && startCults === 5 ? 1 : 0, config: job.name, seed: job.seed, density: +(startPop / area).toFixed(4), extinct: extinctTurn >= 0 ? 1 : 0, extinctTurn,
     survivors: by.filter(Boolean).length, alive250, alive500, oneTurn, topShare: n ? +(Math.max(...by) / n).toFixed(3) : 0,
     popFinal: n, popMean: Math.round(mean), popCV: mean ? +(sd / mean).toFixed(3) : 0,
     turnover: ct ? +(changes / ct / area).toFixed(4) : 0, frozen: frozenFor >= 50 ? 1 : 0,
@@ -69,6 +73,8 @@ if (!isMainThread) {
     jobs.push({ name: cfg.name, flags: cfg.flags || {}, land: !!cfg.land, traits: cfg.traits || plan.traits,
       side: plan.side || 80, turns: plan.turns || 1500, seed, cultures: plan.cultures || [1,2,3,4,5] });
   const out = fs.createWriteStream(outFile); out.write(COLUMNS.join(',') + '\n');
+  const curves = {}; // config -> sums of population, cultures alive and mean age every 10 turns
+  const curveFile = outFile.replace(/\.csv$/, '') + '-curves.json';
   let next = 0, done = 0; const t0 = Date.now();
   const workers = Math.min(jobs.length, Number(process.env.WORKERS) || os.cpus().length);
   for (let w = 0; w < workers; w++) {
@@ -77,6 +83,13 @@ if (!isMainThread) {
     worker.on('message', row => {
       if (!row) return;
       out.write(COLUMNS.map(k => row[k]).join(',') + '\n'); done++;
+      const cv = curves[row.config] || (curves[row.config] = { games: 0, pop: [], alive: [], age: [], ageN: [] });
+      cv.games++;
+      row.curve.forEach((v, k) => { cv.pop[k] = (cv.pop[k] || 0) + v; cv.alive[k] = (cv.alive[k] || 0) + row.aliveCurve[k];
+        if (row.ageCurve[k] !== null) { cv.age[k] = (cv.age[k] || 0) + row.ageCurve[k]; cv.ageN[k] = (cv.ageN[k] || 0) + 1; } });
+      if (done === jobs.length) fs.writeFileSync(curveFile, JSON.stringify(Object.fromEntries(Object.entries(curves).map(([k, c]) =>
+        [k, { games: c.games, pop: c.pop.map(v => +(v / c.games).toFixed(1)), alive: c.alive.map(v => +(v / c.games).toFixed(2)),
+              age: c.age.map((v, i) => +(v / c.ageN[i]).toFixed(2)) }]))));
       if (done % 20 === 0 || done === jobs.length) process.stderr.write(`${done}/${jobs.length} games, ${((Date.now()-t0)/1000).toFixed(0)}s\n`);
       if (done === jobs.length) out.end(() => process.exit(0));
       else if (next < jobs.length) feed(); else worker.terminate();

@@ -143,7 +143,7 @@ class Colony {
   constructor() {
     this.race = this.resources = this.migration = this.forgiveness = true;
     this.bellyOn = this.aging = this.selection = this.hueOn = this.gradual = false;
-    this.soilMemory = this.thrift = true; // experiment switches: soil memory r grows; cells spare the last food
+    this.soilMemory = this.thrift = this.conversion = true; // experiment switches: soil memory r grows; cells spare the last food; neighbours convert by majority
     this.traits = {};
     for (let c = 1; c <= CULTURES; c++) this.traits[c] = {min:3, max:6, raid:true, belly:2, life:15}; // belly: endurance 0.2
     this.cap = new Uint8Array(AREA).fill(CAPACITY); this.landSeed = null;
@@ -279,7 +279,7 @@ class Colony {
     for (let k=1;k<=CULTURES;k++) t[k]=cnt[a*STRIDE+k];
     if (!stays && adjacent(a, from)) t[c]--; // the parent leaves (an L-shaped step is not next to it)
     if (touchB >= 0) { t[c]++; if (board[touchB]) t[board[touchB]]--; }
-    return outcome(c,t,0,this.crowd)===c;
+    const r=outcome(c,t,0,this.crowd); return this.conversion ? r===c : r!==0;
   }
   // Ways to split in two: pairs of safe neighbouring sites, opposite pairs first.
   // all: every pair, not only opposite ones first.
@@ -315,7 +315,7 @@ class Colony {
     const t = this.tally || (this.tally = new Uint8Array(STRIDE));
     for (let k=1;k<=CULTURES;k++) t[k]=cnt[i*STRIDE+k];
     t[c]++; if (board[a]) t[board[a]]--;
-    return outcome(c,t,0,this.crowd)===c;
+    const r=outcome(c,t,0,this.crowd); return this.conversion ? r===c : r!==0;
   }
   // Empty sites around j (site `gone` counts as empty: the parent that leaves it).
   free(j,board,gone=-1) { let n=0; for(const k of neighbors[j]) if(!board[k] || k===gone) n++; return n; }
@@ -401,6 +401,7 @@ class Colony {
         }
       } else {
         c=outcome(this.board[i],old,i*STRIDE,this.crowd);
+        if(c && !this.conversion) c=this.board[i]; // experiment: culture passes only from parent to child
         if(c && c!==this.board[i]){ h=BASE_HUE[c]; sh=c; ps=PENT_VERTEX[c]; }
       }
       if(c && this.aging && this.age[i]+1>=this.lifespan(c,this.gMat[i])){ c=0; this.stats.aged++; }

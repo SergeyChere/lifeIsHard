@@ -1,0 +1,220 @@
+{
+ "side": 60,
+ "turns": 1000,
+ "seeds": [
+  101,
+  102,
+  103,
+  104,
+  105,
+  106,
+  107,
+  108,
+  109,
+  110,
+  111,
+  112,
+  113,
+  114,
+  115,
+  116,
+  117,
+  118,
+  119,
+  120,
+  121,
+  122,
+  123,
+  124,
+  125,
+  126,
+  127,
+  128,
+  129,
+  130,
+  131,
+  132,
+  133,
+  134,
+  135,
+  136,
+  137,
+  138,
+  139,
+  140,
+  141,
+  142,
+  143,
+  144,
+  145,
+  146,
+  147,
+  148,
+  149,
+  150,
+  151,
+  152,
+  153,
+  154,
+  155,
+  156,
+  157,
+  158,
+  159,
+  160,
+  161,
+  162,
+  163,
+  164,
+  165,
+  166,
+  167,
+  168,
+  169,
+  170,
+  171,
+  172,
+  173,
+  174,
+  175,
+  176,
+  177,
+  178,
+  179,
+  180,
+  181,
+  182,
+  183,
+  184,
+  185,
+  186,
+  187,
+  188,
+  189,
+  190,
+  191,
+  192,
+  193,
+  194,
+  195,
+  196,
+  197,
+  198,
+  199,
+  200
+ ],
+ "cultures": [
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "configs": [
+  {
+   "name": "01 base",
+   "flags": {
+    "bellyOn": true,
+    "aging": true
+   }
+  },
+  {
+   "name": "02 no soil memory",
+   "flags": {
+    "bellyOn": true,
+    "aging": true,
+    "soilMemory": false
+   }
+  },
+  {
+   "name": "03 no thrift",
+   "flags": {
+    "bellyOn": true,
+    "aging": true,
+    "thrift": false
+   }
+  },
+  {
+   "name": "04 no migration",
+   "flags": {
+    "bellyOn": true,
+    "aging": true,
+    "migration": false
+   }
+  },
+  {
+   "name": "05 no endurance",
+   "flags": {
+    "bellyOn": false,
+    "aging": true
+   }
+  },
+  {
+   "name": "06 no old age",
+   "flags": {
+    "bellyOn": true,
+    "aging": false
+   }
+  },
+  {
+   "name": "07 no raids",
+   "flags": {
+    "bellyOn": true,
+    "aging": true
+   },
+   "traits": {
+    "*": {
+     "raid": false
+    }
+   }
+  },
+  {
+   "name": "08 no race",
+   "flags": {
+    "bellyOn": true,
+    "aging": true,
+    "race": false
+   }
+  },
+  {
+   "name": "09 no conversion",
+   "flags": {
+    "bellyOn": true,
+    "aging": true,
+    "conversion": false
+   }
+  },
+  {
+   "name": "10 varied land",
+   "flags": {
+    "bellyOn": true,
+    "aging": true
+   },
+   "land": true
+  },
+  {
+   "name": "11 harshest",
+   "flags": {
+    "bellyOn": false,
+    "aging": true,
+    "migration": false,
+    "thrift": false
+   },
+   "land": true
+  },
+  {
+   "name": "12 gentlest",
+   "flags": {
+    "bellyOn": true,
+    "aging": true,
+    "soilMemory": false,
+    "conversion": false
+   },
+   "traits": {
+    "*": {
+     "raid": false
+    }
+   }
+  }
+ ]
+}
