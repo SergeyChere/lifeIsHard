@@ -121,10 +121,10 @@ const lone = (setup, seed) => {
   // two blue neighbours: red takes one step towards blue, keeps its shape, stays red until it crosses into blue's sector
   for (const j of [i - SIDE - 1, i + SIDE + 1]) { s.paint(j, 2); s.clocks[j] = 50; }
   s.step();
-  ok(s.board[i] === 1 && s.shape[i] === 1 && s.pos[i] === P.TOWARD[2][P.VERTEX[1]], 'outnumbered, the cell takes one step towards the majority and keeps its culture for now');
+  ok(s.board[i] === 1 && s.shape[i] === 1 && s.pos[i] === P.TOWARD[2][P.VERTEX[1]], 'outnumbered, the cell takes one step towards the majority and keeps its culture and shape for now');
   let turns = 1;
   while (s.board[i] === 1 && turns < 30) { s.step(); turns++; }
-  ok(s.board[i] === 2 && s.shape[i] === 1, `it joins Blue only after crossing into Blue's sector (${turns} turns), still shaped as Red`);
+  ok(s.board[i] === 2 && s.shape[i] === 2, `it joins Blue, and takes Blue's shape, only on crossing into Blue's sector (${turns} turns)`);
   // alone, a cell walks back to its own corner
   const t = new Colony(); t.resources = false; t.gradual = true; t.paint(i, 3); t.clocks[i] = 50;
   t.pos[i] = P.TOWARD[1][P.TOWARD[1][P.VERTEX[3]]];

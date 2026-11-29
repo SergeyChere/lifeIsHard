@@ -385,7 +385,7 @@ class Colony {
           else { let rival=0; for(let k=1;k<=CULTURES;k++) if(k!==own) rival=Math.max(rival,old[i*STRIDE+k]); if(old[i*STRIDE+own]+1>rival) goal=own; }
           if(goal) ps=PENT_TOWARD[goal][ps];
           c=PENT_GROUP[ps];
-          if(c!==own) h=BASE_HUE[c]; // the hidden hue follows the culture, as in the instant mode
+          if(c!==own){ h=BASE_HUE[c]; sh=c; } // crossing into another sector: that culture's shape (and hidden hue)
         }
       } else {
         c=outcome(this.board[i],old,i*STRIDE,this.crowd);
