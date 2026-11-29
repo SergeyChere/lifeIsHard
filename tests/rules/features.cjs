@@ -30,7 +30,7 @@ const id = (x, y) => y * SIDE + x;
   const f = new N.Colony(); f.forgiveness = false; f.visits[i] = 2; for (let t = 0; t < 60; t++) f.step();
   ok(f.visits[i] === 2, 'forgiveness off: history kept');
   const g = new N.Colony(); g.visits[i] = 2; g.food[i] = 5; for (let t = 0; t < 12; t++) g.step();
-  ok(g.visits[i] === 1, 'turns spent regrowing count too');
+  ok(g.visits[i] === 2, 'a site that is not full yet does not forgive');
   const h = new N.Colony(); h.migration = false; h.visits[i] = 2; h.paint(i, 1); h.clocks[i] = 250; h.belly[i] = 0;
   for (let t = 0; t < 5; t++) h.step();
   ok(h.visits[i] === 2 && h.fallow[i] === 0, 'an occupied site does not forgive');

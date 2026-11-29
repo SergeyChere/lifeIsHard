@@ -163,13 +163,14 @@ async function run(label, viewport) {
   ok(/Empty · Food 0\/10 .*Rest remaining 10/.test(await txt('detail')), 'dies in place and rests: ' + await txt('detail'));
   for (let k = 0; k < 10; k++) await page.click('#step');
   ok((await txt('detail')).includes('Food 0/10'), 'no food during 10 rest turns');
-  await page.click('#step'); ok((await txt('detail')).includes('Food 1/10'), 'regrows on turn 11');
+  await page.click('#step'); ok((await txt('detail')).includes('Food 0/10 · Uses 1 · Regrows +1 every 2 turns'), 'r = 1: the first growth tick is not enough: ' + await txt('detail'));
+  await page.click('#step'); ok((await txt('detail')).includes('Food 1/10'), 'regrows on turn 12: +1 every 1 + r = 2 turns');
   await ev(() => { sim.forgiveness = true; });
   await ev(() => { sim.visits[100 * SIDE + 100] = 1; sim.fallow[100 * SIDE + 100] = 0; sim.food[100 * SIDE + 100] = 10; draw(); });
   for (let k = 0; k < 5; k++) await page.click('#step');
   ok(/Uses 1 .*Forgiving 5\/11/.test(await txt('detail')), 'Inspect shows forgiveness progress: ' + await txt('detail'));
   for (let k = 0; k < 6; k++) await page.click('#step');
-  ok((await txt('detail')).includes('Uses 0 · Next rest 10'), 'forgiveness erased one use after 10 + 1 empty turns');
+  ok((await txt('detail')).includes('Uses 0 · Regrows +1 every 1 turn'), 'forgiveness erased one use after 10 + 1 full, empty turns: ' + await txt('detail'));
   await ev(() => { sim.migration = sim.bellyOn = sim.aging = true; }); await page.check('#selection');
   await ev(() => { sim.clear(); sim.paint(100 * SIDE + 100, 3); snapshot(); draw(); });
   ok(/Yellow · Age 0\/\d+ · Reserve 0\.00\/3 turns · Maturity gene \d+ · Food 10\/10/.test(await txt('detail')), 'Inspect shows culture, age, reserve and gene: ' + await txt('detail'));

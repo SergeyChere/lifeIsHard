@@ -3,7 +3,7 @@ let SIDE = 200;
 let AREA = SIDE * SIDE;
 const MIN_SIDE = 10, MAX_SIDE = 200;
 const CAPACITY = 10;   // most food a site can hold
-const REST = 10;       // soil memory r: an exhausted site rests REST + r turns; REST + r empty turns in a row forget one use
+const REST = 10;       // soil memory r: an exhausted site rests REST turns, then regrows +1 every 1 + r turns; REST + r full, empty turns forget one use
 const CULTURES = 5;    // 1 red, 2 blue, 3 yellow, 4 green, 5 white
 const STRIDE = 8;      // per-site slot width in neighbor tallies (index = color)
 const MUTATION = 0.2;  // chance per gene that a daughter differs from its parent by one step
@@ -133,7 +133,7 @@ function mulberry(seed) {
     return ((t ^ t >>> 14) >>> 0) / 4294967296;
   };
 }
-const SITE_ARRAYS = ['board','clocks','food','cap','ready','depleted','visits','fallow','belly','age','gMat','gBelly','ate','hue','shape','pos'];
+const SITE_ARRAYS = ['board','clocks','food','cap','ready','depleted','visits','fallow','grow','belly','age','gMat','gBelly','ate','hue','shape','pos'];
 
 class Colony {
   // Wrap edges lives in the shared grid, so switching it rebuilds the neighbour tables.
@@ -153,7 +153,7 @@ class Colony {
     this.board = new Uint8Array(AREA); this.clocks = new Uint8Array(AREA);
     this.food = cap.slice(); this.cap = cap;
     this.ready = new Uint32Array(AREA); this.depleted = new Uint8Array(AREA);
-    this.visits = new Uint32Array(AREA); this.fallow = new Uint16Array(AREA);
+    this.visits = new Uint32Array(AREA); this.fallow = new Uint16Array(AREA); this.grow = new Uint16Array(AREA);
     this.belly = new Uint16Array(AREA); this.age = new Uint16Array(AREA);
     this.gMat = new Uint8Array(AREA); this.gBelly = new Uint8Array(AREA); this.ate = new Uint8Array(AREA); this.hue = new Uint16Array(AREA);
     this.shape = new Uint8Array(AREA); this.pos = new Uint8Array(AREA); // Gradual culture: origin and worldview
@@ -236,15 +236,15 @@ class Colony {
   leave(i) {
     if (!this.food[i] && this.cap[i]) {
       // one more use of the land: this rest still counts the earlier uses, the next one will be a turn longer
-      if (this.ate[i]) { this.depleted[i]=1; this.ready[i]=this.season+REST+1+this.visits[i]; this.visits[i]++; }
+      if (this.ate[i]) { this.depleted[i]=1; this.ready[i]=this.season+REST+1; this.visits[i]++; }
     } else if (this.food[i]) this.ready[i]=0;
-    this.ate[i]=0;
+    this.ate[i]=0; this.grow[i]=0; this.fallow[i]=0;
   }
   paint(i,c) {
     const old=this.board[i];
     if(old===c) return false; // a cell can be placed anywhere; on land without food the rules decide its fate
     if(this.resources && !c) this.leave(i);
-    this.board[i]=c; this.fallow[i]=0;
+    this.board[i]=c; this.fallow[i]=0; this.grow[i]=0;
     if (c) {
       const m=this.mature(c);
       this.clocks[i]=this.gMat[i]=m; this.gBelly[i]=this.traits[c].belly; this.belly[i]=0; // a reserve is earned by eating
@@ -342,10 +342,10 @@ class Colony {
     if(pair && (!sites.length || pairFree(pair)>2*this.free(i,board))) return [pair,false];
     return [[this.best(sites,a=>this.free(a,board))],true];
   }
-  destination(i,c,board,cnt,belly) {
+  destination(i,c,board,cnt,belly,minFood=0) {
     let score=-1, options=[];
     for(const j of neighbors[i]) {
-      if(!this.eligible(j,c,board,belly,i) || !this.keeps(j,c,cnt,-1,board,i)) continue;
+      if(this.food[j]<minFood || !this.eligible(j,c,board,belly,i) || !this.keeps(j,c,cnt,-1,board,i)) continue;
       const s=this.food[j]+(!board[j]?CAPACITY+1:0);
       if(s>score){score=s;options=[];}
       if(s===score) options.push(j);
@@ -359,13 +359,23 @@ class Colony {
     const next=new Uint8Array(AREA), clocks=new Uint8Array(AREA), belly=new Uint16Array(AREA), age=new Uint16Array(AREA);
     const gMat=new Uint8Array(AREA), gBelly=new Uint8Array(AREA), ate=new Uint8Array(AREA), starved=new Uint8Array(AREA), hue=new Uint16Array(AREA);
     const shape=new Uint8Array(AREA), pos=new Uint8Array(AREA);
-    const around=new Uint16Array(8), aroundAt=new Int32Array(8);
+    const around=new Uint16Array(8), aroundAt=new Int32Array(8), spare=new Uint8Array(AREA);
+    const eat=(i,c)=>{
+      this.food[i]--; ate[i]=1;
+      if(this.bellyOn){
+        // Endurance: each meal adds e x (3 - reserve) / 3 turns: the fuller the reserve, the smaller the gain
+        const e=(this.selection?gBelly[i]:this.traits[c].belly)*10; // hundredths of a turn per meal
+        belly[i]=Math.min(RESERVE_CAP, belly[i]+Math.round(e*(RESERVE_CAP-belly[i])/RESERVE_CAP));
+      }
+    };
     for(let i=0;i<AREA;i++){
       if(!this.board[i]){
         if(this.resources){
-          if(this.food[i]<this.cap[i] && this.ready[i]<=this.season) this.food[i]++;
-          // forgiveness counts every empty turn from the moment the site empties; the more used, the longer it takes
-          if(this.forgiveness && this.visits[i] && ++this.fallow[i]>=REST+this.visits[i]){ this.visits[i]--; this.fallow[i]=0; }
+          // regrowth: +1 every 1 + r turns once the rest is over; the more often the site was exhausted, the slower it recovers
+          if(this.food[i]<this.cap[i] && this.ready[i]<=this.season && ++this.grow[i]>=1+this.visits[i]){ this.food[i]++; this.grow[i]=0; }
+          // forgiveness: only a full, untouched site forgets one use after REST + r turns
+          if(this.food[i]<this.cap[i]) this.fallow[i]=0;
+          else if(this.forgiveness && this.visits[i] && ++this.fallow[i]>=REST+this.visits[i]){ this.visits[i]--; this.fallow[i]=0; }
         }
         continue;
       }
@@ -397,14 +407,9 @@ class Colony {
         next[i]=c; hue[i]=h; shape[i]=sh; pos[i]=ps; clocks[i]=Math.max(0,this.clocks[i]-1);
         age[i]=Math.min(65535,this.age[i]+1); gMat[i]=this.gMat[i]; gBelly[i]=this.gBelly[i]; belly[i]=this.belly[i]; ate[i]=this.ate[i];
         if(this.resources){
-          if(this.food[i]){
-            this.food[i]--; ate[i]=1;
-            if(this.bellyOn){
-              // Endurance: each meal adds e x (3 - reserve) / 3 turns: the fuller the reserve, the smaller the gain
-              const e=(this.selection?gBelly[i]:this.traits[c].belly)*10; // hundredths of a turn per meal
-              belly[i]=Math.min(RESERVE_CAP, belly[i]+Math.round(e*(RESERVE_CAP-belly[i])/RESERVE_CAP));
-            }
-          } else if(this.bellyOn && belly[i]>=TURN) belly[i]-=TURN; // a turn lived on the reserve
+          if(this.food[i]===1) spare[i]=1; // the last food: the cell waits and decides in the claims (spares the soil)
+          else if(this.food[i]) eat(i,c);
+          else if(this.bellyOn && belly[i]>=TURN) belly[i]-=TURN; // a turn lived on the reserve
           else starved[i]=1;
         }
       } else if(this.resources) this.leave(i);
@@ -415,11 +420,19 @@ class Colony {
     for(let i=0;i<AREA;i++){
       const c=next[i]; if(!c)continue;
       let targets=null;
-      if(this.resources && !this.food[i]){
-        hungry.push(i);
-        if(this.migration) targets=this.destination(i,c,next,cnt,this.bellyOn?belly[i]:0);
+      if(spare[i]){
+        // the last food: move to a richer neighbour (2+ food) rather than exhaust the site; nowhere to go -> eat it now
+        if(this.migration) targets=this.destination(i,c,next,cnt,this.bellyOn?belly[i]:0,2);
         if(targets) targets=[targets,false];
-      } else if(!clocks[i] && !(this.resources && this.crowded(i,cnt))) targets=this.division(i,c,next,cnt,this.bellyOn?Math.floor(belly[i]/3):0); // daughters carry a third of the reserve
+        else { spare[i]=0; eat(i,c); }
+      }
+      if(!targets){
+        if(this.resources && !this.food[i]){
+          hungry.push(i);
+          if(this.migration) targets=this.destination(i,c,next,cnt,this.bellyOn?belly[i]:0);
+          if(targets) targets=[targets,false];
+        } else if(!clocks[i] && !(this.resources && this.crowded(i,cnt))) targets=this.division(i,c,next,cnt,this.bellyOn?Math.floor(belly[i]/3):0); // daughters carry a third of the reserve
+      }
       if(targets){
         const [sites,bud]=targets; targets=sites;
         actions.push([i,targets,bud]);
@@ -452,6 +465,8 @@ class Colony {
       if(this.resources)this.leave(i);
       next[i]=clocks[i]=belly[i]=age[i]=gMat[i]=gBelly[i]=ate[i]=hue[i]=shape[i]=pos[i]=0;
     }
+    // A cell that spared its last food but could not move eats it now (and does not starve).
+    for(let i=0;i<AREA;i++) if(spare[i] && next[i] && !taken[i]) eat(i,next[i]);
     // A hungry cell that stayed dies: always without bellies, otherwise only if it found nothing to eat.
     for(const i of hungry) if(next[i] && (!this.bellyOn || starved[i])){
       this.leave(i); next[i]=clocks[i]=belly[i]=age[i]=gMat[i]=gBelly[i]=hue[i]=shape[i]=pos[i]=0;

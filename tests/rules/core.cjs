@@ -75,25 +75,38 @@ ok(outcome(2, 1, 0) === 2 && outcome(2, 2, 0) === 1, 'blue: tie keeps, majority 
   ok(s.food[i] === 5, 'food belongs to site, shared between colours');
 }
 
-// 6. depletion, rest 10 turns, regrow 1/turn; each exhaustion is a use: rests grow 10, 11, 12 (forgiveness off here)
+// 6. depletion: rest 10 turns, then +1 food every 1 + r turns; each exhaustion is a use (forgiveness off here)
 {
   const s = fresh(); s.migration = false; s.forgiveness = false;
   const i = id(100,100); s.paint(i,1); s.clocks[i] = 250;
   let t = 0; while (s.board[i]) { s.step(); t++; }
   ok(t === 10 && s.food[i] === 0 && s.depleted[i] && s.visits[i] === 1, `migration off: exhausted cell dies in place after ${t} turns; one use counted`);
-  const restTurns = () => { let n = 0; while (s.food[s_i] === 0) { s.step(); n++; if (n > 100) break; } return n - 1; };
-  const s_i = i;
-  let rest = restTurns();
-  ok(rest === 10, `fully depleted site rests 10 full turns (got ${rest})`);
-  s.step(); ok(s.food[i] === 2, 'then regrows 1 per turn');
-  for (let k = 0; k < 20; k++) s.step(); ok(s.food[i] === 10, 'regrowth stops at cap 10');
+  const firstFood = () => { let n = 0; while (s.food[i] === 0 && n < 200) { s.step(); n++; } return n; };
+  const toFull = (n0) => { let n = n0; while (s.food[i] < 10 && n < 300) { s.step(); n++; } return n; };
+  let n = firstFood(); ok(n === 12, `r = 1: rests 10 turns, the first food comes 2 turns later (got ${n})`);
+  n = toFull(n); ok(n === 30, `r = 1: full again 30 turns after exhaustion (got ${n})`);
+  for (let k = 0; k < 5; k++) s.step(); ok(s.food[i] === 10, 'regrowth stops at cap 10');
   // resettling alone is not a use; exhausting it again is
   s.paint(i,2); s.clocks[i] = 250; ok(s.visits[i] === 1, 'resettling is not a use');
   while (s.board[i]) s.step();
-  rest = restTurns(); ok(rest === 11, `second exhaustion rests 11 (got ${rest}), history kept across colour change`);
-  while (s.food[i] < 10) s.step();
+  ok(s.visits[i] === 2, 'second exhaustion: r = 2, history kept across colour change');
+  n = toFull(0); ok(n === 40, `r = 2: full again after 10 + 30 = 40 turns (got ${n})`);
   s.paint(i,1); s.clocks[i] = 250; while (s.board[i]) s.step();
-  rest = restTurns(); ok(rest === 12, `third exhaustion rests 12 (got ${rest})`);
+  n = toFull(0); ok(s.visits[i] === 3 && n === 50, `r = 3: full again after 50 turns (got ${n})`);
+}
+
+// 6b. a cell spares the last food: it moves to a richer neighbour instead of exhausting its site
+{
+  const s = fresh(); const i = id(100,100), j = id(101,100);
+  for (const k of [id(99,99),id(100,99),id(101,99),id(99,100),id(99,101),id(100,101),id(101,101)]) s.food[k] = 0;
+  s.paint(i,1); s.clocks[i] = 250; s.food[i] = 1; s.food[j] = 5;
+  s.step();
+  ok(!s.board[i] && s.board[j] === 1, 'with 1 food left the cell moves to the neighbour with 5');
+  ok(s.food[i] === 1 && !s.depleted[i] && s.visits[i] === 0, 'the spared site keeps its food: no exhaustion, no use');
+  const t = fresh(); const a = id(50,50);
+  for (const k of [id(49,49),id(50,49),id(51,49),id(49,50),id(51,50),id(49,51),id(50,51),id(51,51)]) { t.cap[k] = 1; t.food[k] = 1; }
+  t.paint(a,1); t.clocks[a] = 250; t.food[a] = 1; t.step();
+  ok(t.food[a] === 0 && t.visits[a] === 1 && !t.board[a], 'no neighbour with 2+ food: it eats the last food, exhausts the site and moves on hungry');
 }
 
 // 7. partial-food site is never put to rest

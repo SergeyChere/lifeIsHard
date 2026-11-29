@@ -214,8 +214,8 @@ function describe(s){
   }else parts.push('Empty');
   const resting=sim.resources&&!c&&!sim.food[s]&&sim.cap[s];
   const wait=resting?Math.max(0,sim.ready[s]-sim.season-1):0;
-  const fallow=sim.resources&&sim.forgiveness&&sim.visits[s]&&!c;
-  parts.push('Food '+sim.food[s]+'/'+sim.cap[s],'Uses '+sim.visits[s],'Next rest '+(REST+sim.visits[s])+' turns');
+  const fallow=sim.resources&&sim.forgiveness&&sim.visits[s]&&!c&&sim.food[s]===sim.cap[s];
+  parts.push('Food '+sim.food[s]+'/'+sim.cap[s],'Uses '+sim.visits[s],'Regrows +1 every '+(1+sim.visits[s])+(sim.visits[s]?' turns':' turn'));
   if(!sim.cap[s])parts.push('Barren');
   if(wait)parts.push('Rest remaining '+wait);
   if(fallow)parts.push('Forgiving '+sim.fallow[s]+'/'+(REST+sim.visits[s]));
