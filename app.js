@@ -20,7 +20,7 @@ const INK={food:'#b7a99a',grid:'#262d29',text:'#acb9b2',surface:'#111417'};
 const DEFAULT_HINT='Scroll to zoom, right-drag to move the view.';
 const tips={'0':'Drag to erase cells.',inspect:'Click a site to follow its food supply.'};
 for(const c of IDS)tips[c]='Drag to paint '+CULT[c].name.toLowerCase()+' cells.';
-const FLAGS=RULE_FLAGS.filter(f=>f!=='memory'&&f!=='tragedy'&&f!=='mini'&&f!=='shock'); // links keep their old r= layout; Culture memory travels as m=1, Mass tragedy as x=1
+const FLAGS=RULE_FLAGS.filter(f=>f!=='memory'&&f!=='tragedy'&&f!=='mini'&&f!=='shock'&&f!=='progressive'); // links keep their old r= layout; Culture memory travels as m=1, Mass tragedy as x=1
 let seekVersion=0, seeking=false;
 let originX=0,originY=0,zoomIndex=0, tool='1', selected=null, drag=null, wheel=0;
 let baseline, baseLayout=null, trace=[], hover=null, chartsDirty=true, tableTime=0;
@@ -106,7 +106,7 @@ function editHistory(event, applied=false) {
 }
 
 // Checkboxes on the page and the engine flags they drive (No food and No race read the flag inverted).
-const CHECKS=[['wrap','wrap'],['selection','selection'],['gradual','gradual'],['memory','memory'],['tragedy','tragedy'],['mini','mini'],['shock','shock'],['hueOn','hueOn'],['noFood','resources',true],['noRace','race',true]];
+const CHECKS=[['wrap','wrap'],['selection','selection'],['gradual','gradual'],['memory','memory'],['tragedy','tragedy'],['mini','mini'],['shock','shock'],['progressive','progressive'],['hueOn','hueOn'],['noFood','resources',true],['noRace','race',true]];
 function showRules() {
   for (const [id,key,inv] of CHECKS) $(id).checked=inv?!sim[key]:sim[key];
   $('land').checked=sim.landSeed!==null;
@@ -221,7 +221,7 @@ function describe(s){
   const resting=sim.resources&&!c&&!sim.food[s]&&sim.cap[s];
   const wait=resting?Math.max(0,sim.ready[s]-sim.season-1):0;
   const fallow=sim.resources&&sim.forgiveness&&sim.visits[s]&&!c&&sim.food[s]===sim.cap[s];
-  parts.push('Food '+sim.food[s]+'/'+sim.cap[s],'Uses '+sim.visits[s],'Regrows +1 every '+(1+sim.visits[s])+(sim.visits[s]?' turns':' turn'));
+  parts.push('Food '+sim.food[s]+'/'+sim.cap[s],'Uses '+sim.visits[s],(()=>{const n=(sim.progressive&&sim.food[s]<sim.cap[s]?[4,2,2,1,1,1,1,1,2,2][sim.food[s]]:1)+sim.visits[s];return 'Regrows +1 every '+n+(n===1?' turn':' turns')})());
   if(!sim.cap[s])parts.push('Barren');
   if(wait)parts.push('Rest remaining '+wait);
   if(fallow)parts.push('Forgiving '+sim.fallow[s]+'/'+(REST+sim.visits[s]));
@@ -628,6 +628,7 @@ function linkHash(start){
   if(sim.tragedy)p.set('x','1');
   if(sim.mini)p.set('y','1');
   if(sim.shock)p.set('z','1');
+  if(sim.progressive)p.set('w','1');
   if(baseLayout && start===baseline){p.set('l',String(baseLayout.layout));p.set('lt',encodeTraits(baseLayout.traits));p.set('p',baseLayout.pool.join(''))}
   else p.set('b',encodeBoard());
   return p.toString();
@@ -652,7 +653,7 @@ function applyHash(hash){
   const cells=p.has('b')?decodeBoard(p.get('b')):null;
   const used=p.has('p')?[...p.get('p')].map(Number):[1,2];
   if(!used.length||used.some(c=>!IDS.includes(c)))throw new Error('pool');
-  FLAGS.forEach((f,k)=>{sim[f]=flags[k]==='1'});sim.memory=p.get('m')==='1';sim.tragedy=p.get('x')==='1';sim.mini=p.get('y')==='1';sim.shock=p.get('z')==='1';coreOn(sim);showRules();
+  FLAGS.forEach((f,k)=>{sim[f]=flags[k]==='1'});sim.memory=p.get('m')==='1';sim.tragedy=p.get('x')==='1';sim.mini=p.get('y')==='1';sim.shock=p.get('z')==='1';sim.progressive=p.get('w')==='1';coreOn(sim);showRules();
   if($('hueRule').hidden){sim.hueOn=false;$('hueOn').checked=false} // New color is hidden for now: links cannot switch it on
   sim.setLand(flags[FLAGS.length]==='1'?Number(p.get('g'))>>>0:null);$('land').checked=sim.landSeed!==null;
   if(cells){

@@ -3,6 +3,9 @@ let SIDE = 200;
 let AREA = SIDE * SIDE;
 const MIN_SIDE = 10, MAX_SIDE = 200;
 const CAPACITY = 10;   // most food a site can hold
+// Progressive regrowth (experiment): turns per +1 food by the food left on the site (0..9); like a stock that breeds,
+// nearly bare or nearly full land grows slowly, half-eaten land grows fastest.
+const GROW_STEP = [4,2,2,1,1,1,1,1,2,2];
 const SHOCK_MIN = 100, SHOCK_SPAN = 201; // Soil shock: 100-300 turns apart, a random patch of land loses 1-3 food per site
 const MINI_MIN = 100, MINI_SPAN = 101; // Mini tragedy: 100-200 turns apart, 0.1-1% of the cells die
 const TRAGEDY_MIN = 1000, TRAGEDY_SPAN = 1001; // Mass tragedy: the next one comes 1000-2000 turns after the last (or after it is switched on)
@@ -147,7 +150,7 @@ class Colony {
     this.race = this.resources = this.migration = this.forgiveness = true;
     this.bellyOn = this.aging = this.selection = this.hueOn = this.gradual = false;
     this.soilMemory = this.thrift = this.conversion = true;
-    this.memoryCap = Infinity; this.memorySlow = 1; // run-only levers: soil memory r never exceeds memoryCap; regrowth every 1 + floor(r / memorySlow) turns this.memory = this.tragedy = this.mini = this.shock = false; // experiment switches: soil memory r grows; cells spare the last food; neighbours convert by majority
+    this.memoryCap = Infinity; this.memorySlow = 1; // run-only levers: soil memory r never exceeds memoryCap; regrowth every 1 + floor(r / memorySlow) turns this.memory = this.tragedy = this.mini = this.shock = this.progressive = false; // experiment switches: soil memory r grows; cells spare the last food; neighbours convert by majority
     this.traits = {};
     for (let c = 1; c <= CULTURES; c++) this.traits[c] = {min:3, max:6, raid:true, belly:2, life:15}; // belly: endurance 0.2
     this.cap = new Uint8Array(AREA).fill(CAPACITY); this.landSeed = null;
@@ -395,7 +398,7 @@ class Colony {
       if(!this.board[i]){
         if(this.resources){
           // regrowth: +1 every 1 + r turns once the rest is over; the more often the site was exhausted, the slower it recovers
-          if(this.food[i]<this.cap[i] && this.ready[i]<=this.season && ++this.grow[i]>=1+Math.floor(this.visits[i]/this.memorySlow)){ this.food[i]++; this.grow[i]=0; }
+          if(this.food[i]<this.cap[i] && this.ready[i]<=this.season && ++this.grow[i]>=(this.progressive?GROW_STEP[this.food[i]]:1)+Math.floor(this.visits[i]/this.memorySlow)){ this.food[i]++; this.grow[i]=0; }
           // forgiveness: only a full, untouched site forgets one use after REST + r turns
           if(this.food[i]<this.cap[i]) this.fallow[i]=0;
           else if(this.forgiveness && this.visits[i] && ++this.fallow[i]>=REST+this.visits[i]){ this.visits[i]--; this.fallow[i]=0; }

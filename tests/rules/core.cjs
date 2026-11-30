@@ -150,6 +150,14 @@ ok(outcome(2, 1, 0) === 2 && outcome(2, 2, 0) === 1, 'blue: tie keeps, majority 
   m.nextMini = 1; m.step(); ok(m.stats.mini >= 1 && m.stats.mini / n0 <= 0.015, `a mini tragedy kills 0.1-1% (${m.stats.mini} of ${n0})`);
 }
 
+// 6e. Progressive regrowth: bare land grows slowly, half-eaten land fast (soil memory off here)
+{
+  const turnsTo = (start, target) => { const s = fresh(); s.progressive = true; const i = id(150,150); s.food[i] = start; let t = 0; while (s.food[i] < target && t < 200) { s.step(); t++; } return t; };
+  ok(turnsTo(0,1) === 4, `from 0 food: +1 after 4 turns (${turnsTo(0,1)})`);
+  ok(turnsTo(4,5) === 1, `from 4 food: +1 every turn (${turnsTo(4,5)})`);
+  ok(turnsTo(0,10) === 4+2+2+5+2+2, `bare site back to 10 in 17 turns (${turnsTo(0,10)})`);
+}
+
 // 7. partial-food site is never put to rest
 {
   const s = fresh(); s.migration = false; const i = id(10,10);
