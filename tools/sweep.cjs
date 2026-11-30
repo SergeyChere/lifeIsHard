@@ -20,6 +20,7 @@ function play(job) {
   ctx.setSide(job.side);
   const s = new ctx.Colony(); s.resize(job.side);
   for (const f of FLAGS) if (job.flags[f] !== undefined) s[f] = job.flags[f];
+  if (job.params) Object.assign(s, job.params); // numeric levers, e.g. memoryCap, memorySlow
   if (!s.resources) for (const f of NEEDS_FOOD) s[f] = false;
   if (job.traits) for (const c of Object.keys(s.traits)) Object.assign(s.traits[c], job.traits[c] || job.traits['*'] || {});
   if (job.land && s.resources) s.setLand(job.seed * 7919 >>> 0);
@@ -70,7 +71,7 @@ if (!isMainThread) {
   const plan = JSON.parse(fs.readFileSync(planFile, 'utf8'));
   const jobs = [];
   for (const cfg of plan.configs) for (const seed of plan.seeds)
-    jobs.push({ name: cfg.name, flags: cfg.flags || {}, land: !!cfg.land, traits: cfg.traits || plan.traits,
+    jobs.push({ name: cfg.name, flags: cfg.flags || {}, params: cfg.params, land: !!cfg.land, traits: cfg.traits || plan.traits,
       side: plan.side || 80, turns: plan.turns || 1500, seed, cultures: plan.cultures || [1,2,3,4,5] });
   const out = fs.createWriteStream(outFile); out.write(COLUMNS.join(',') + '\n');
   const curves = {}; // config -> sums of population, cultures alive and mean age every 10 turns

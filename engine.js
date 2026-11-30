@@ -146,7 +146,8 @@ class Colony {
   constructor() {
     this.race = this.resources = this.migration = this.forgiveness = true;
     this.bellyOn = this.aging = this.selection = this.hueOn = this.gradual = false;
-    this.soilMemory = this.thrift = this.conversion = true; this.memory = this.tragedy = this.mini = this.shock = false; // experiment switches: soil memory r grows; cells spare the last food; neighbours convert by majority
+    this.soilMemory = this.thrift = this.conversion = true;
+    this.memoryCap = Infinity; this.memorySlow = 1; // run-only levers: soil memory r never exceeds memoryCap; regrowth every 1 + floor(r / memorySlow) turns this.memory = this.tragedy = this.mini = this.shock = false; // experiment switches: soil memory r grows; cells spare the last food; neighbours convert by majority
     this.traits = {};
     for (let c = 1; c <= CULTURES; c++) this.traits[c] = {min:3, max:6, raid:true, belly:2, life:15}; // belly: endurance 0.2
     this.cap = new Uint8Array(AREA).fill(CAPACITY); this.landSeed = null;
@@ -241,7 +242,7 @@ class Colony {
   leave(i) {
     if (!this.food[i] && this.cap[i]) {
       // one more use of the land: this rest still counts the earlier uses, the next one will be a turn longer
-      if (this.ate[i]) { this.depleted[i]=1; this.ready[i]=this.season+REST+1; if (this.soilMemory) this.visits[i]++; }
+      if (this.ate[i]) { this.depleted[i]=1; this.ready[i]=this.season+REST+1; if (this.soilMemory && this.visits[i] < this.memoryCap) this.visits[i]++; }
     } else if (this.food[i]) this.ready[i]=0;
     this.ate[i]=0; this.grow[i]=0; this.fallow[i]=0;
   }
@@ -394,7 +395,7 @@ class Colony {
       if(!this.board[i]){
         if(this.resources){
           // regrowth: +1 every 1 + r turns once the rest is over; the more often the site was exhausted, the slower it recovers
-          if(this.food[i]<this.cap[i] && this.ready[i]<=this.season && ++this.grow[i]>=1+this.visits[i]){ this.food[i]++; this.grow[i]=0; }
+          if(this.food[i]<this.cap[i] && this.ready[i]<=this.season && ++this.grow[i]>=1+Math.floor(this.visits[i]/this.memorySlow)){ this.food[i]++; this.grow[i]=0; }
           // forgiveness: only a full, untouched site forgets one use after REST + r turns
           if(this.food[i]<this.cap[i]) this.fallow[i]=0;
           else if(this.forgiveness && this.visits[i] && ++this.fallow[i]>=REST+this.visits[i]){ this.visits[i]--; this.fallow[i]=0; }
