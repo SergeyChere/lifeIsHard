@@ -109,6 +109,26 @@ ok(outcome(2, 1, 0) === 2 && outcome(2, 2, 0) === 1, 'blue: tie keeps, majority 
   ok(t.food[a] === 0 && t.visits[a] === 1 && !t.board[a], 'no neighbour with 2+ food: it eats the last food, exhausts the site and moves on hungry');
 }
 
+// 6c. Culture memory: a tie is enough to return to the culture it was before; the memory follows the last change
+{
+  const make = (memory) => { const s = fresh(); s.memory = memory; s.migration = false; const i = id(80,80);
+    s.paint(i,1); s.prev[i] = 2; s.paint(id(81,80),2); for (const k of [i,id(81,80)]) s.clocks[k] = 200; s.step(); return [s, i]; };
+  const [a, i] = make(true), [b] = make(false);
+  ok(a.board[i] === 2 && a.prev[i] === 1, 'memory on: red that used to be blue returns to blue on a 1:1 tie and now remembers red');
+  ok(b.board[i] === 1, 'memory off: a tie keeps the colour');
+  const c = fresh(); c.memory = true; c.paint(id(10,10),3); ok(c.prev[id(10,10)] === 0, 'a painted cell remembers nothing');
+  const vmx = require('vm'), cx = {Math, Uint8Array, Uint16Array, Uint32Array, Float32Array, Int32Array, console};
+  vmx.createContext(cx);
+  vmx.runInContext(fs.readFileSync(env.engine, 'utf8') + ';this.Colony=Colony;this.SIDE=SIDE;this.T=PENT_TOWARD;this.V=PENT_VERTEX;this.G=PENT_GROUP;', cx);
+  for (const memory of [true, false]) {
+    const g = new cx.Colony(); g.memory = memory; g.gradual = true; g.migration = false; const S = cx.SIDE, k = 40*S+40;
+    g.paint(k,1); g.prev[k] = 2; g.paint(k+1,2); g.paint(k-1,2); for (const q of [k,k-1,k+1]) g.clocks[q] = 200;
+    const start = g.pos[k]; g.step();
+    const one = cx.T[2][start], two = cx.T[2][one];
+    ok(g.pos[k] === (memory ? two : one), `gradual: ${memory ? 'two steps' : 'one step'} towards blue ${memory ? 'with' : 'without'} memory of blue`);
+  }
+}
+
 // 7. partial-food site is never put to rest
 {
   const s = fresh(); s.migration = false; const i = id(10,10);
