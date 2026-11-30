@@ -160,7 +160,7 @@ function checkpoint(sim) {
   const ownCap = !capMatchesSeed(sim);
   return {
     bytes: packFields(fields, ownCap ? SITE_ARRAYS : PACKED_WITHOUT_CAP), ownCap,
-    turn: sim.turn, seed: sim.seed, season: sim.season,
+    turn: sim.turn, seed: sim.seed, season: sim.season, nextTragedy: sim.nextTragedy,
     landSeed: sim.landSeed, layout: sim.layout, stats: {...sim.stats},
     rules: Object.fromEntries(RULE_FLAGS.map(key => [key, sim[key]])),
     traits: structuredClone(sim.traits)
@@ -174,7 +174,7 @@ function restoreCheckpoint(point) {
   unpackFields(sim, point.bytes, point.ownCap ? SITE_ARRAYS : PACKED_WITHOUT_CAP);
   for (let i = 0; i < AREA; i++) if (sim.ready[i]) sim.ready[i] += point.season;
   Object.assign(sim, point.rules, {
-    seed: point.seed, turn: point.turn, season: point.season, landSeed: point.landSeed,
+    seed: point.seed, turn: point.turn, season: point.season, nextTragedy: point.nextTragedy || 0, landSeed: point.landSeed,
     layout: point.layout, stats: {...point.stats}, traits: structuredClone(point.traits)
   });
   return sim;
