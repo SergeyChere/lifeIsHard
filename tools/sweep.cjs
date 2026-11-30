@@ -6,7 +6,7 @@
 'use strict';
 const { Worker, isMainThread, parentPort, workerData } = require('node:worker_threads');
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), vm = require('node:vm');
-const FLAGS = ['race','resources','migration','forgiveness','bellyOn','aging','selection','soilMemory','thrift','conversion','memory','tragedy','mini'];
+const FLAGS = ['race','resources','migration','forgiveness','bellyOn','aging','selection','soilMemory','thrift','conversion','memory','tragedy','mini','shock'];
 const NEEDS_FOOD = ['migration','forgiveness','bellyOn'];
 const COLUMNS = ['config','seed','density','peakTurn','peakPop','allDie','allLive','extinct','extinctTurn','survivors','alive250','alive500','oneTurn','topShare','popFinal','popMean','popCV',
   'turnover','frozen','desert','poor','usedLand','meanVisits','maxVisits','spared','meanBelly','meanAge','ms'];

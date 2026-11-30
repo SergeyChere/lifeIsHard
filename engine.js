@@ -3,6 +3,7 @@ let SIDE = 200;
 let AREA = SIDE * SIDE;
 const MIN_SIDE = 10, MAX_SIDE = 200;
 const CAPACITY = 10;   // most food a site can hold
+const SHOCK_MIN = 100, SHOCK_SPAN = 201; // Soil shock: 100-300 turns apart, a random patch of land loses 1-3 food per site
 const MINI_MIN = 100, MINI_SPAN = 101; // Mini tragedy: 100-200 turns apart, 0.1-1% of the cells die
 const TRAGEDY_MIN = 1000, TRAGEDY_SPAN = 1001; // Mass tragedy: the next one comes 1000-2000 turns after the last (or after it is switched on)
 const REST = 10;       // soil memory r: an exhausted site rests REST turns, then regrows +1 every 1 + r turns; REST + r full, empty turns forget one use
@@ -145,7 +146,7 @@ class Colony {
   constructor() {
     this.race = this.resources = this.migration = this.forgiveness = true;
     this.bellyOn = this.aging = this.selection = this.hueOn = this.gradual = false;
-    this.soilMemory = this.thrift = this.conversion = true; this.memory = this.tragedy = this.mini = false; // experiment switches: soil memory r grows; cells spare the last food; neighbours convert by majority
+    this.soilMemory = this.thrift = this.conversion = true; this.memory = this.tragedy = this.mini = this.shock = false; // experiment switches: soil memory r grows; cells spare the last food; neighbours convert by majority
     this.traits = {};
     for (let c = 1; c <= CULTURES; c++) this.traits[c] = {min:3, max:6, raid:true, belly:2, life:15}; // belly: endurance 0.2
     this.cap = new Uint8Array(AREA).fill(CAPACITY); this.landSeed = null;
@@ -161,7 +162,7 @@ class Colony {
     this.gMat = new Uint8Array(AREA); this.gBelly = new Uint8Array(AREA); this.ate = new Uint8Array(AREA); this.hue = new Uint16Array(AREA);
     this.shape = new Uint8Array(AREA); this.pos = new Uint8Array(AREA); // Gradual culture: origin and worldview
     this.prev = new Uint8Array(AREA); // Culture memory: the culture the cell was before its present one (0 = none)
-    this.season = this.turn = 0; this.layout = null; this.nextTragedy = this.nextMini = 0;
+    this.season = this.turn = 0; this.layout = null; this.nextTragedy = this.nextMini = this.nextShock = 0;
     this.seed = Math.floor(Math.random()*4294967296);
     this.resetStats();
   }
@@ -173,7 +174,7 @@ class Colony {
     this.clear();
     if (seed !== null) this.setLand(seed);
   }
-  resetStats() { this.stats = { contested:0, own:0, enemy:0, moved:0, aged:0, budded:0, tragedy:0, mini:0 }; }
+  resetStats() { this.stats = { contested:0, own:0, enemy:0, moved:0, aged:0, budded:0, tragedy:0, mini:0, shock:0 }; }
   roll(n) {
     this.seed = (Math.imul(this.seed,1664525)+1013904223)>>>0;
     return Math.floor(this.seed/4294967296*n);
@@ -191,7 +192,7 @@ class Colony {
   // middle of its culture's range (a cell maturing at the middle lives exactly the set lifespan).
   lifespan(c, mat) { const t=this.traits[c]; return Math.max(1, Math.round(t.life*mat*2/(t.min+t.max))); }
   snapshot() {
-    const s = {seed:this.seed, season:this.season, turn:this.turn, landSeed:this.landSeed, nextTragedy:this.nextTragedy, nextMini:this.nextMini};
+    const s = {seed:this.seed, season:this.season, turn:this.turn, landSeed:this.landSeed, nextTragedy:this.nextTragedy, nextMini:this.nextMini, nextShock:this.nextShock};
     for (const k of SITE_ARRAYS) s[k]=this[k].slice();
     return s;
   }
@@ -499,6 +500,21 @@ class Colony {
     // A hungry cell that stayed dies: always without bellies, otherwise only if it found nothing to eat.
     for(const i of hungry) if(next[i] && (!this.bellyOn || starved[i])){
       this.leave(i); next[i]=clocks[i]=belly[i]=age[i]=gMat[i]=gBelly[i]=hue[i]=shape[i]=pos[i]=prev[i]=0;
+    }
+    // Soil shock (experiment, at the end of the turn): 100-300 turns apart, a patch of neighbouring sites of random size and shape
+    // (grown site by site from a random start, up to 5% of the board) loses 1-3 food on each site, never below 0.
+    if(!this.shock) this.nextShock=0;
+    else if(!this.nextShock) this.nextShock=this.turn+SHOCK_MIN+this.roll(SHOCK_SPAN);
+    if(this.shock && this.turn+1>=this.nextShock){
+      this.nextShock=this.turn+1+SHOCK_MIN+this.roll(SHOCK_SPAN);
+      const size=1+this.roll(Math.max(1,Math.floor(AREA/20))), patch=[this.roll(AREA)], inPatch=new Uint8Array(AREA);
+      inPatch[patch[0]]=1;
+      for(let tries=0; patch.length<size && tries<size*20; tries++){
+        const from=patch[this.roll(patch.length)], around=neighbors[from], j=around[this.roll(around.length)];
+        if(!inPatch[j]){ inPatch[j]=1; patch.push(j); }
+      }
+      for(const i of patch){ const loss=1+this.roll(3); this.food[i]=Math.max(0,this.food[i]-loss); this.grow[i]=0; this.fallow[i]=0; }
+      this.stats.shock=patch.length;
     }
     this.board=next;this.clocks=clocks;this.belly=belly;this.age=age;this.gMat=gMat;this.gBelly=gBelly;this.hue=hue;this.shape=shape;this.pos=pos;this.prev=prev;this.nhue=null;this.turn++;
   }

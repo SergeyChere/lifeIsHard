@@ -143,6 +143,10 @@ ok(outcome(2, 1, 0) === 2 && outcome(2, 2, 0) === 1, 'blue: tie keeps, majority 
   const mg = []; { const g = fresh(); g.mini = true; let prev = 0; for (let t = 0; t < 1200; t++) { const before = g.nextMini; g.step(); if (before && g.turn === before) { mg.push(before - prev); prev = before; } } }
   ok(mg.length >= 5 && mg.every(x => x >= 100 && x <= 201), `mini tragedies come 100-200 turns apart (${mg})`);
   const m = fresh(); m.mini = true; let n0 = 0; for (let y = 0; y < 200; y += 2) for (let x = 0; x < 200; x += 2) { m.paint(id(x,y), 1 + (x + y) % 5); m.clocks[id(x,y)] = 200; n0++; }
+  { const g = fresh(); g.shock = true; const before = g.food.slice(); g.nextShock = 1; g.step();
+    let hit = 0, bad = 0; for (let i = 0; i < AREA; i++) { const d = before[i] - g.food[i]; if (d) { hit++; if (d < 1 || d > 3) bad++; } }
+    ok(g.stats.shock >= 1 && hit === g.stats.shock && !bad, `soil shock: ${hit} sites lose 1-3 food each`);
+    const z = fresh(); z.shock = true; z.food.fill(1); z.nextShock = 1; z.step(); ok(z.food.every(v => v <= 2) && z.food.filter(v => v < 2).length === z.stats.shock, 'soil shock never goes below 0 (a site with 2 food loses at most 2)'); }
   m.nextMini = 1; m.step(); ok(m.stats.mini >= 1 && m.stats.mini / n0 <= 0.015, `a mini tragedy kills 0.1-1% (${m.stats.mini} of ${n0})`);
 }
 
