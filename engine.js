@@ -3,6 +3,7 @@ let SIDE = 200;
 let AREA = SIDE * SIDE;
 const MIN_SIDE = 10, MAX_SIDE = 200;
 const CAPACITY = 10;   // most food a site can hold
+const TRAGEDY_EVERY = 100; // Mass tragedy: chance 1 in 100 per turn
 const REST = 10;       // soil memory r: an exhausted site rests REST turns, then regrows +1 every 1 + r turns; REST + r full, empty turns forget one use
 const CULTURES = 5;    // 1 red, 2 blue, 3 yellow, 4 green, 5 white
 const STRIDE = 8;      // per-site slot width in neighbor tallies (index = color)
@@ -143,7 +144,7 @@ class Colony {
   constructor() {
     this.race = this.resources = this.migration = this.forgiveness = true;
     this.bellyOn = this.aging = this.selection = this.hueOn = this.gradual = false;
-    this.soilMemory = this.thrift = this.conversion = true; this.memory = false; // experiment switches: soil memory r grows; cells spare the last food; neighbours convert by majority
+    this.soilMemory = this.thrift = this.conversion = true; this.memory = this.tragedy = false; // experiment switches: soil memory r grows; cells spare the last food; neighbours convert by majority
     this.traits = {};
     for (let c = 1; c <= CULTURES; c++) this.traits[c] = {min:3, max:6, raid:true, belly:2, life:15}; // belly: endurance 0.2
     this.cap = new Uint8Array(AREA).fill(CAPACITY); this.landSeed = null;
@@ -171,7 +172,7 @@ class Colony {
     this.clear();
     if (seed !== null) this.setLand(seed);
   }
-  resetStats() { this.stats = { contested:0, own:0, enemy:0, moved:0, aged:0, budded:0 }; }
+  resetStats() { this.stats = { contested:0, own:0, enemy:0, moved:0, aged:0, budded:0, tragedy:0 }; }
   roll(n) {
     this.seed = (Math.imul(this.seed,1664525)+1013904223)>>>0;
     return Math.floor(this.seed/4294967296*n);
@@ -357,6 +358,12 @@ class Colony {
   step() {
     this.resetStats();
     if(this.resources) this.season++;
+    // Mass tragedy (experiment): on average once in TRAGEDY_EVERY turns, each cell dies with the same chance of 10-20%,
+    // so by luck some cultures lose more than others. The emptied sites follow the usual soil rules.
+    if(this.tragedy && this.roll(TRAGEDY_EVERY)===0){
+      const share=10+this.roll(11);
+      for(let i=0;i<AREA;i++) if(this.board[i] && this.roll(100)<share){ this.paint(i,0); this.stats.tragedy++; } // paint(0) applies the soil rules
+    }
     const old=counts(this.board);
     const next=new Uint8Array(AREA), clocks=new Uint8Array(AREA), belly=new Uint16Array(AREA), age=new Uint16Array(AREA);
     const gMat=new Uint8Array(AREA), gBelly=new Uint8Array(AREA), ate=new Uint8Array(AREA), starved=new Uint8Array(AREA), hue=new Uint16Array(AREA);

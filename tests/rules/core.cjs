@@ -129,6 +129,19 @@ ok(outcome(2, 1, 0) === 2 && outcome(2, 2, 0) === 1, 'blue: tie keeps, majority 
   }
 }
 
+// 6d. Mass tragedy: when it strikes, every cell dies with the same chance of 10-20%
+{
+  const s = fresh(); s.tragedy = true; s.migration = false;
+  let alive = 0; for (let y = 20; y < 120; y += 2) for (let x = 20; x < 120; x += 2) { s.paint(id(x,y), 1 + (x + y) % 5); s.clocks[id(x,y)] = 200; alive++; }
+  const orig = s.roll.bind(s); let first = true; s.roll = n => { if (first) { first = false; return 0; } return orig(n); };
+  s.step(); const died = s.stats.tragedy, share = died / alive;
+  ok(share >= 0.07 && share <= 0.23, `a tragedy kills about 10-20% of the cells (${died} of ${alive})`);
+  const q = fresh(); q.randomize(7, [1,2,3]); let total = 0; for (let t = 0; t < 300; t++) { q.step(); total += q.stats.tragedy; }
+  ok(total === 0, 'tragedy off: no tragedy in 300 turns');
+  const r = fresh(); r.tragedy = true; r.randomize(7, [1,2,3]); let hits = 0; for (let t = 0; t < 1000; t++) { r.step(); if (r.stats.tragedy) hits++; }
+  ok(hits >= 3 && hits <= 25, `tragedy on: about one in 100 turns (${hits} in 1000)`);
+}
+
 // 7. partial-food site is never put to rest
 {
   const s = fresh(); s.migration = false; const i = id(10,10);
