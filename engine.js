@@ -3,6 +3,7 @@ let SIDE = 200;
 let AREA = SIDE * SIDE;
 const MIN_SIDE = 10, MAX_SIDE = 200;
 const CAPACITY = 10;   // most food a site can hold
+const MINI_MIN = 100, MINI_SPAN = 101; // Mini tragedy: 100-200 turns apart, 0.1-1% of the cells die
 const TRAGEDY_MIN = 1000, TRAGEDY_SPAN = 1001; // Mass tragedy: the next one comes 1000-2000 turns after the last (or after it is switched on)
 const REST = 10;       // soil memory r: an exhausted site rests REST turns, then regrows +1 every 1 + r turns; REST + r full, empty turns forget one use
 const CULTURES = 5;    // 1 red, 2 blue, 3 yellow, 4 green, 5 white
@@ -144,7 +145,7 @@ class Colony {
   constructor() {
     this.race = this.resources = this.migration = this.forgiveness = true;
     this.bellyOn = this.aging = this.selection = this.hueOn = this.gradual = false;
-    this.soilMemory = this.thrift = this.conversion = true; this.memory = this.tragedy = false; // experiment switches: soil memory r grows; cells spare the last food; neighbours convert by majority
+    this.soilMemory = this.thrift = this.conversion = true; this.memory = this.tragedy = this.mini = false; // experiment switches: soil memory r grows; cells spare the last food; neighbours convert by majority
     this.traits = {};
     for (let c = 1; c <= CULTURES; c++) this.traits[c] = {min:3, max:6, raid:true, belly:2, life:15}; // belly: endurance 0.2
     this.cap = new Uint8Array(AREA).fill(CAPACITY); this.landSeed = null;
@@ -160,7 +161,7 @@ class Colony {
     this.gMat = new Uint8Array(AREA); this.gBelly = new Uint8Array(AREA); this.ate = new Uint8Array(AREA); this.hue = new Uint16Array(AREA);
     this.shape = new Uint8Array(AREA); this.pos = new Uint8Array(AREA); // Gradual culture: origin and worldview
     this.prev = new Uint8Array(AREA); // Culture memory: the culture the cell was before its present one (0 = none)
-    this.season = this.turn = 0; this.layout = null; this.nextTragedy = 0;
+    this.season = this.turn = 0; this.layout = null; this.nextTragedy = this.nextMini = 0;
     this.seed = Math.floor(Math.random()*4294967296);
     this.resetStats();
   }
@@ -172,7 +173,7 @@ class Colony {
     this.clear();
     if (seed !== null) this.setLand(seed);
   }
-  resetStats() { this.stats = { contested:0, own:0, enemy:0, moved:0, aged:0, budded:0, tragedy:0 }; }
+  resetStats() { this.stats = { contested:0, own:0, enemy:0, moved:0, aged:0, budded:0, tragedy:0, mini:0 }; }
   roll(n) {
     this.seed = (Math.imul(this.seed,1664525)+1013904223)>>>0;
     return Math.floor(this.seed/4294967296*n);
@@ -190,7 +191,7 @@ class Colony {
   // middle of its culture's range (a cell maturing at the middle lives exactly the set lifespan).
   lifespan(c, mat) { const t=this.traits[c]; return Math.max(1, Math.round(t.life*mat*2/(t.min+t.max))); }
   snapshot() {
-    const s = {seed:this.seed, season:this.season, turn:this.turn, landSeed:this.landSeed, nextTragedy:this.nextTragedy};
+    const s = {seed:this.seed, season:this.season, turn:this.turn, landSeed:this.landSeed, nextTragedy:this.nextTragedy, nextMini:this.nextMini};
     for (const k of SITE_ARRAYS) s[k]=this[k].slice();
     return s;
   }
@@ -366,6 +367,14 @@ class Colony {
       this.nextTragedy=this.turn+1+TRAGEDY_MIN+this.roll(TRAGEDY_SPAN);
       const share=10+this.roll(11);
       for(let i=0;i<AREA;i++) if(this.board[i] && this.roll(100)<share){ this.paint(i,0); this.stats.tragedy++; } // paint(0) applies the soil rules
+    }
+    // Mini tragedy (experiment): 100-200 turns apart, each cell dies with the same chance of 0.1-1%.
+    if(!this.mini) this.nextMini=0;
+    else if(!this.nextMini) this.nextMini=this.turn+MINI_MIN+this.roll(MINI_SPAN);
+    if(this.mini && this.turn+1>=this.nextMini){
+      this.nextMini=this.turn+1+MINI_MIN+this.roll(MINI_SPAN);
+      const share=1+this.roll(10); // per mille
+      for(let i=0;i<AREA;i++) if(this.board[i] && this.roll(1000)<share){ this.paint(i,0); this.stats.mini++; }
     }
     const old=counts(this.board);
     const next=new Uint8Array(AREA), clocks=new Uint8Array(AREA), belly=new Uint16Array(AREA), age=new Uint16Array(AREA);
