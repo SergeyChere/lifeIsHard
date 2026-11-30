@@ -39,7 +39,9 @@ module.exports = async (env) => {
   // painting in the past makes a new starting position
   await seek(8);
   const box = await page.locator('#board').boundingBox();
-  await page.click('[data-tool="5"]');
+  // the stroke must change something: pick a culture that is not already on the top-left strip
+  const tool = await ev(() => { const seen = new Set(); for (let i = 0; i < AREA; i++) if (sim.board[i]) seen.add(sim.board[i]); for (const c of [5,4,3,2,1]) if (!seen.has(c)) return c; return 5; });
+  await page.click(`[data-tool="${tool}"]`);
   await page.mouse.move(box.x + 20, box.y + 20); await page.mouse.down(); await page.mouse.move(box.x + 120, box.y + 20, { steps: 5 }); await page.mouse.up();
   ok((await page.innerText('#historyPosition')) === '8 / 8' && await ev(() => sim.turn === 8 && trace.length === 9), 'drawing in the past is a Hand of God: the run branches at turn 8');
   // land toggled mid-run survives Restart

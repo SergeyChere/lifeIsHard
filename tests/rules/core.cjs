@@ -158,6 +158,22 @@ ok(outcome(2, 1, 0) === 2 && outcome(2, 2, 0) === 1, 'blue: tie keeps, majority 
   ok(turnsTo(0,10) === 4+2+2+5+2+2, `bare site back to 10 in 17 turns (${turnsTo(0,10)})`);
 }
 
+// 6f. Placement and food kinds
+{
+  const groups = fresh(); groups.randomize(4242, [1,2,3,4,5]);
+  const mixed = fresh(); mixed.placement = 'mixed'; mixed.randomize(4242, [1,2,3,4,5]);
+  const sameNeighbour = s => { let same = 0, all = 0; for (let i = 0; i < AREA; i++) if (s.board[i]) for (const j of [i+1, i+SIDE]) if (j < AREA && s.board[j]) { all++; if (s.board[j] === s.board[i]) same++; } return all ? same / all : 1; };
+  ok(groups.placement === 'groups' && sameNeighbour(groups) > 0.9 && sameNeighbour(mixed) < 0.4, `Groups: neighbours are almost always the same culture (${sameNeighbour(groups).toFixed(2)} vs mixed ${sameNeighbour(mixed).toFixed(2)})`);
+  ok(new Set(Array.from(groups.board).filter(Boolean)).size === 5, 'Groups: all five cultures are placed');
+  const k = fresh(); k.kinds = true; k.randomize(9, [1,2]);
+  const counts = [0,0,0,0]; for (const v of k.kind) counts[v]++;
+  ok(counts.every(c => c > 0) && k.cap.every((c, i) => c <= [10,10,4,10][k.kind[i]]), `Food kinds: all four kinds laid out (${counts}), pasture holds at most 4`);
+  const f = fresh(); f.kinds = true; const i = id(60,60);
+  for (let y = 50; y <= 70; y++) for (let x = 50; x <= 70; x++) { const j = id(x,y); f.kind[j] = 3; f.cap[j] = 10; f.food[j] = (Math.abs(x-60) <= 3 && Math.abs(y-60) <= 3) ? 0 : 10; }
+  let first = -1; for (let t = 1; t <= 60 && first < 0; t++) { f.step(); if (f.food[i]) first = t; }
+  ok(first > 3, `bare forest regrows only as seeds spread in from the edge of the clearing (centre after ${first} turns)`);
+}
+
 // 7. partial-food site is never put to rest
 {
   const s = fresh(); s.migration = false; const i = id(10,10);

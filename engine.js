@@ -6,6 +6,13 @@ const CAPACITY = 10;   // most food a site can hold
 // Progressive regrowth (experiment): turns per +1 food by the food left on the site (0..9); like a stock that breeds,
 // nearly bare or nearly full land grows slowly, half-eaten land grows fastest.
 const GROW_STEP = [4,2,2,1,1,1,1,1,2,2];
+// Food kinds (experiment): 0 farmland, 1 water (fish), 2 pasture (herds), 3 forest. Each kind has its own capacity,
+// its own regrowth and its own soil-memory weight. Laid out in smooth patches from the layout seed.
+const KIND_NAMES = ['Farmland','Water','Pasture','Forest'];
+const KIND_CAP = [10, 10, 4, 10];
+const KIND_MEMORY = [1, 0.5, 0, 1];   // how strongly soil memory r slows regrowth on this kind
+const KIND_STEP = [1, 0, 1, 3];       // turns per +1 food (0 = by GROW_STEP: progressive, like a stock that breeds)
+const PLACEMENTS = ['groups','origin','mixed']; // Randomize: each culture its own group / all groups side by side / every cell anywhere
 const SHOCK_MIN = 100, SHOCK_SPAN = 201; // Soil shock: 100-300 turns apart, a random patch of land loses 1-3 food per site
 const MINI_MIN = 100, MINI_SPAN = 101; // Mini tragedy: 100-200 turns apart, 0.1-1% of the cells die
 const TRAGEDY_MIN = 1000, TRAGEDY_SPAN = 1001; // Mass tragedy: the next one comes 1000-2000 turns after the last (or after it is switched on)
@@ -139,21 +146,32 @@ function mulberry(seed) {
     return ((t ^ t >>> 14) >>> 0) / 4294967296;
   };
 }
-const SITE_ARRAYS = ['board','clocks','food','cap','ready','depleted','visits','fallow','grow','belly','age','gMat','gBelly','ate','hue','shape','pos','prev'];
+const SITE_ARRAYS = ['board','clocks','food','cap','kind','ready','depleted','visits','fallow','grow','belly','age','gMat','gBelly','ate','hue','shape','pos','prev'];
 
 class Colony {
   // Wrap edges lives in the shared grid, so switching it rebuilds the neighbour tables.
   get wrap() { return WRAP; }
   // With Varied land on, the same land seed is redrawn to suit the new edges (seamless on a torus).
-  set wrap(on) { on = !!on; if (on !== WRAP) { WRAP = on; buildGrid(); if (this.landSeed !== null) this.setLand(this.landSeed); } }
+  // Food kinds: switching on lays out the patches (from the layout seed) and limits each site to its kind's capacity.
+  get kinds() { return this._kinds; }
+  set kinds(on) {
+    on = !!on; if (on === this._kinds) return; this._kinds = on;
+    if (!on) { this.kind.fill(0); this.applyCaps(); }
+    else if (!this.kind.some(Boolean)) { this.layKinds(this.layout ?? 1); this.applyCaps(); } // a restored map keeps its own patches
+  }
+  set wrap(on) { on = !!on; if (on !== WRAP) { WRAP = on; buildGrid(); if (this._kinds) this.layKinds(this.layout ?? 1); this.applyCaps(); } }
   constructor() {
     this.race = this.resources = this.migration = this.forgiveness = true;
     this.bellyOn = this.aging = this.selection = this.hueOn = this.gradual = false;
     this.soilMemory = this.thrift = this.conversion = true;
-    this.memoryCap = Infinity; this.memorySlow = 1; // run-only levers: soil memory r never exceeds memoryCap; regrowth every 1 + floor(r / memorySlow) turns this.memory = this.tragedy = this.mini = this.shock = this.progressive = false; // experiment switches: soil memory r grows; cells spare the last food; neighbours convert by majority
+    // experiment switches: soil memory r grows; cells spare the last food; neighbours convert by majority
+    this.memory = this.tragedy = this.mini = this.shock = this.progressive = false;
+    this._kinds = false; this.placement = 'groups';
+    // run-only levers: soil memory r never exceeds memoryCap; regrowth every 1 + floor(r / memorySlow) turns
+    this.memoryCap = Infinity; this.memorySlow = 1;
     this.traits = {};
     for (let c = 1; c <= CULTURES; c++) this.traits[c] = {min:3, max:6, raid:true, belly:2, life:15}; // belly: endurance 0.2
-    this.cap = new Uint8Array(AREA).fill(CAPACITY); this.landSeed = null;
+    this.cap = new Uint8Array(AREA).fill(CAPACITY); this.kind = new Uint8Array(AREA); this.landSeed = null;
     this.clear();
   }
   clear() {
@@ -173,10 +191,11 @@ class Colony {
   // A new empty board of n x n sites (land of the same seed is drawn again at the new size).
   resize(n) {
     setSide(n);
-    const seed = this.landSeed;
-    this.cap = new Uint8Array(AREA).fill(CAPACITY); this.landSeed = null;
+    const seed = this.landSeed, kinds = this._kinds;
+    this.cap = new Uint8Array(AREA).fill(CAPACITY); this.kind = new Uint8Array(AREA); this.landSeed = null;
+    if (kinds) this.layKinds(this.layout ?? 1);
     this.clear();
-    if (seed !== null) this.setLand(seed);
+    this.setLand(seed);
   }
   resetStats() { this.stats = { contested:0, own:0, enemy:0, moved:0, aged:0, budded:0, tragedy:0, mini:0, shock:0 }; }
   roll(n) {
@@ -206,9 +225,13 @@ class Colony {
   }
   // Varied land: smooth fertile and barren regions, capacity 0..10. Off: every site holds 10.
   setLand(seed) {
-    if (seed === null) { this.landSeed = null; this.cap.fill(CAPACITY); return; }
+    if (seed === null) { this.landSeed = null; this.applyCaps(); return; }
     this.landSeed = seed >>> 0;
-    const random = mulberry(this.landSeed), v = new Float32Array(AREA);
+    this.applyCaps();
+  }
+  // Smooth noise 0..1 over the board from a seed (seamless on the torus with Wrap edges).
+  noise(seed) {
+    const random = mulberry(seed >>> 0), v = new Float32Array(AREA);
     for (const [size, weight] of [[40, .6], [14, .3], [5, .1]]) {
       let cell = Math.max(2, Math.round(size * SIDE / 200)); // regions keep their share of a smaller board
       // Wrap edges: the noise lattice repeats exactly once across the board, so land flows over the joined edges.
@@ -224,21 +247,80 @@ class Colony {
       }
     }
     let lo=Infinity, hi=-Infinity; for (const x of v) { lo=Math.min(lo,x); hi=Math.max(hi,x); }
-    for (let i=0;i<AREA;i++) this.cap[i] = Math.max(0, Math.min(CAPACITY, Math.round(((v[i]-lo)/(hi-lo||1)-.12)*12)));
+    for (let i=0;i<AREA;i++) v[i] = (v[i]-lo)/(hi-lo||1);
+    return v;
+  }
+  // Capacity = Varied land (or 10) limited by the food kind's own capacity.
+  applyCaps() {
+    if (this.landSeed === null) this.cap.fill(CAPACITY);
+    else { const v = this.noise(this.landSeed); for (let i=0;i<AREA;i++) this.cap[i] = Math.max(0, Math.min(CAPACITY, Math.round((v[i]-.12)*12))); }
+    if (this._kinds) for (let i=0;i<AREA;i++) this.cap[i] = Math.min(this.cap[i], KIND_CAP[this.kind[i]]);
     for (let i=0;i<AREA;i++) if (this.food[i] > this.cap[i]) this.food[i] = this.cap[i];
+  }
+  // Food kinds in patches: the lowest fifth of one noise field is water, the highest fifth forest;
+  // the rest splits by a second field into pasture (a third) and farmland.
+  layKinds(seed) {
+    const a = this.noise((Math.imul(seed, 2246822519) + 7) >>> 0), b = this.noise((Math.imul(seed, 3266489917) + 11) >>> 0);
+    for (let i=0;i<AREA;i++) this.kind[i] = a[i] < .3 ? 1 : a[i] > .7 ? 3 : b[i] < .4 ? 2 : 0;
+  }
+  // Turns per +1 food on an empty site: the kind's (or progressive) step plus the soil-memory slowdown.
+  growStep(i) {
+    const f = this.food[i], k = this._kinds ? this.kind[i] : -1;
+    const base = k >= 0 ? (KIND_STEP[k] || GROW_STEP[f]) : this.progressive ? GROW_STEP[f] : 1;
+    const weight = k >= 0 ? KIND_MEMORY[k] : 1;
+    return base + Math.floor(this.visits[i] * weight / this.memorySlow);
+  }
+  // Forest that was cut bare seeds again only from a neighbouring site that still has food.
+  canGrow(i) {
+    if (!this._kinds || this.kind[i] !== 3 || this.food[i]) return true;
+    for (const j of neighbors[i]) if (this.food[j]) return true;
+    return false;
   }
   // The whole starting position (layout, density, cultures, maturity clocks, land) follows from one layout seed.
   randomize(layout = Math.floor(Math.random()*4294967296), cultures = [1,2]) {
     if (this.landSeed !== null) this.setLand((Math.imul(layout, 2654435761) + 12345) >>> 0);
+    if (this._kinds) { this.layKinds(layout); this.applyCaps(); }
     this.clear();
     const random = mulberry(layout);
     this.seed = (layout ^ 0x9E3779B9) >>> 0;
     const low = 0.002, high = 0.65; // log-uniform density: from sparse (~80 cells) to dense
     const density = Math.exp(Math.log(low) + random()*Math.log(high/low));
     const pick = () => cultures[this.roll(cultures.length)];
-    for (let i=0;i<AREA;i++) if(random()<density) this.paint(i,pick());
+    if (this.placement === 'mixed') {
+      for (let i=0;i<AREA;i++) if(random()<density) this.paint(i,pick());
+    } else this.placeGroups(random, Math.max(cultures.length*3, Math.round(density*AREA)), cultures);
     if (!this.board.some(Boolean)) { for (let k=0;k<AREA*4 && !this.board.some(Boolean);k++) this.paint(this.roll(AREA),pick()); }
     this.layout = layout >>> 0;
+  }
+  // Groups: each culture starts as one compact group grown site by site from its centre.
+  // 'groups' spreads the centres apart (each people its own homeland); 'origin' puts them side by side around one spot.
+  placeGroups(random, total, cultures) {
+    const k = cultures.length, each = Math.max(3, Math.floor(total / k)), at = (x, y) => (((y % SIDE) + SIDE) % SIDE) * SIDE + (((x % SIDE) + SIDE) % SIDE);
+    const centres = [];
+    if (this.placement === 'origin') {
+      const cx = Math.floor(random()*SIDE), cy = Math.floor(random()*SIDE), r = Math.max(1, Math.round(Math.sqrt(each) * 0.6));
+      for (let c = 0; c < k; c++) { const a = 2*Math.PI*c/k + random(); centres.push([Math.round(cx + r*Math.cos(a)), Math.round(cy + r*Math.sin(a))]); }
+    } else {
+      const gap = SIDE / Math.ceil(Math.sqrt(k) + 1);
+      for (let c = 0; c < k; c++) {
+        let best = null, bestD = -1;
+        for (let t = 0; t < 60; t++) {
+          const x = Math.floor(random()*SIDE), y = Math.floor(random()*SIDE);
+          const d = Math.min(Infinity, ...centres.map(([px, py]) => Math.hypot(px - x, py - y)));
+          if (d >= gap) { best = [x, y]; break; }
+          if (d > bestD) { bestD = d; best = [x, y]; }
+        }
+        centres.push(best);
+      }
+    }
+    cultures.forEach((c, n) => {
+      const [x, y] = centres[n], start = at(Math.max(0, Math.min(SIDE-1, x)), Math.max(0, Math.min(SIDE-1, y))), group = [];
+      if (!this.board[start]) { this.paint(start, c); group.push(start); }
+      for (let tries = 0; group.length < each && tries < each * 30; tries++) {
+        const from = group.length ? group[Math.floor(random()*group.length)] : start, around = neighbors[from], j = around[Math.floor(random()*around.length)];
+        if (!this.board[j]) { this.paint(j, c); group.push(j); }
+      }
+    });
   }
   // A cell leaves (moves, dies or is erased). Exhausting real food starts the rest; a stay on land
   // that was already dead (belly-fed, or a cell placed there by hand) adds no waiting turns.
@@ -398,7 +480,7 @@ class Colony {
       if(!this.board[i]){
         if(this.resources){
           // regrowth: +1 every 1 + r turns once the rest is over; the more often the site was exhausted, the slower it recovers
-          if(this.food[i]<this.cap[i] && this.ready[i]<=this.season && ++this.grow[i]>=(this.progressive?GROW_STEP[this.food[i]]:1)+Math.floor(this.visits[i]/this.memorySlow)){ this.food[i]++; this.grow[i]=0; }
+          if(this.food[i]<this.cap[i] && this.ready[i]<=this.season && this.canGrow(i) && ++this.grow[i]>=this.growStep(i)){ this.food[i]++; this.grow[i]=0; }
           // forgiveness: only a full, untouched site forgets one use after REST + r turns
           if(this.food[i]<this.cap[i]) this.fallow[i]=0;
           else if(this.forgiveness && this.visits[i] && ++this.fallow[i]>=REST+this.visits[i]){ this.visits[i]--; this.fallow[i]=0; }

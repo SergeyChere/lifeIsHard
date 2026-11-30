@@ -30,6 +30,8 @@ module.exports = async ({ url, chrome, ok }) => {
   await p6.close();
   // Gradual culture: checkbox, drawing, links
   ok(await page.isVisible('#gradual') && !(await page.isChecked('#gradual')), 'Gradual culture is in Rules, off by default');
+  await page.selectOption('#placement', 'mixed'); // cultures must meet to drift
+  ok(await page.evaluate(() => sim.placement === 'mixed' && sim.board.some(Boolean)), 'Placement: Mixed re-randomizes the board');
   await page.check('#gradual');
   ok(await page.evaluate(() => sim.gradual), 'the checkbox switches Gradual culture on');
   await page.evaluate(() => { for (let k = 0; k < 40; k++) advance(); draw(); });

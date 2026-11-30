@@ -8,7 +8,7 @@ module.exports = async (env) => {
   page.on('pageerror', e => errors.push(String(e))); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   await page.goto(URL_, { waitUntil: 'load' });
   const infos = page.locator('button.info:visible');
-  ok(await infos.count() === 25, `25 visible info icons (6 core rules, 9 experiments, Wrap edges, Varied land, Show soil, Board size, 6 culture columns): ${await infos.count()}`);
+  ok(await infos.count() === 27, `27 visible info icons (6 core rules, 10 experiments, placement, Wrap edges, Varied land, Show soil, Board size, 6 culture columns): ${await infos.count()}`);
   const n = await infos.count(); let inside = 0;
   for (let k = 0; k < n; k++) {
     const b = infos.nth(k); await b.scrollIntoViewIfNeeded(); await b.hover();
