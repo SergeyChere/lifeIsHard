@@ -21,3 +21,5 @@ button.info:hover,button.info:focus-visible,button.info[aria-expanded=true]{colo
 [hidden]{display:none!important}
 
 .rule.core span{padding:.15rem 0}
+
+.isolate .note{margin:.4rem 0 0;font-size:.85rem;line-height:1.35;opacity:.85}

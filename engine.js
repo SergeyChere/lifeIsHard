@@ -166,6 +166,7 @@ class Colony {
     this.soilMemory = this.thrift = this.conversion = true;
     // experiment switches: soil memory r grows; cells spare the last food; neighbours convert by majority
     this.memory = this.tragedy = this.mini = this.shock = this.progressive = false;
+    this.dividing = this.eating = true; // Isolate: switch off division, or eating (cells then never touch food and never starve)
     this._kinds = false; this.placement = 'groups';
     // run-only levers: soil memory r never exceeds memoryCap; regrowth every 1 + floor(r / memorySlow) turns
     this.memoryCap = Infinity; this.memorySlow = 1;
@@ -345,7 +346,7 @@ class Colony {
   }
   // Can a cell of culture c with this reserve settle site i? Dead soil only with a reserve of at least one turn.
   eligible(i,c,board,belly,from) {
-    if (this.resources && !this.food[i] && !(this.bellyOn && belly >= TURN)) return false;
+    if (this.resources && this.eating && !this.food[i] && !(this.bellyOn && belly >= TURN)) return false;
     const o = board[i];
     if (!o) return true;
     if (!this.race) return false;
@@ -522,7 +523,7 @@ class Colony {
       if(c){
         next[i]=c; hue[i]=h; shape[i]=sh; pos[i]=ps; prev[i]=pv; clocks[i]=Math.max(0,this.clocks[i]-1);
         age[i]=Math.min(65535,this.age[i]+1); gMat[i]=this.gMat[i]; gBelly[i]=this.gBelly[i]; belly[i]=this.belly[i]; ate[i]=this.ate[i];
-        if(this.resources){
+        if(this.resources && this.eating){
           if(this.food[i]===1 && this.thrift) spare[i]=1; // the last food: the cell waits and decides in the claims (spares the soil)
           else if(this.food[i]) eat(i,c);
           else if(this.bellyOn && belly[i]>=TURN) belly[i]-=TURN; // a turn lived on the reserve
@@ -543,11 +544,11 @@ class Colony {
         else { spare[i]=0; eat(i,c); }
       }
       if(!targets){
-        if(this.resources && !this.food[i]){
+        if(this.resources && this.eating && !this.food[i]){
           hungry.push(i);
           if(this.migration) targets=this.destination(i,c,next,cnt,this.bellyOn?belly[i]:0);
           if(targets) targets=[targets,false];
-        } else if(!clocks[i] && !(this.resources && this.crowded(i,cnt))) targets=this.division(i,c,next,cnt,this.bellyOn?Math.floor(belly[i]/3):0); // daughters carry a third of the reserve
+        } else if(this.dividing && !clocks[i] && !(this.resources && this.crowded(i,cnt))) targets=this.division(i,c,next,cnt,this.bellyOn?Math.floor(belly[i]/3):0); // daughters carry a third of the reserve
       }
       if(targets){
         const [sites,bud]=targets; targets=sites;

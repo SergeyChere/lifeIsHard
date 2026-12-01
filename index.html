@@ -36,6 +36,10 @@
 <div class="tools" role="group" aria-label="Board tools"><button data-tool="1" aria-pressed="true">Red</button><button data-tool="2">Blue</button><button data-tool="3">Yellow</button><button data-tool="4">Green</button><button data-tool="5">White</button><button data-tool="0">Erase</button><button data-tool="inspect">Inspect</button></div>
 <p id="hint"></p>
 <div class="rule"><label><input type="checkbox" id="soil"> Show soil</label><button type="button" class="info" aria-label="About Show soil" data-tip="Shades every site by the food it holds: dark is empty, light is full.">i</button></div></section>
+<section class="isolate"><h2>Isolate an idea</h2>
+<div class="row size-row"><span>Show only <button type="button" class="info" aria-label="About Isolate an idea" data-tip="Runs one idea on its own: everything else is switched off and a fitting board is drawn, so you can watch what this idea does by itself and what it is missing. Choose Everything to go back to the full game.">i</button></span><select id="isolate" aria-label="Isolate an idea">
+<option value="">Everything</option><option value="population">Population only</option><option value="culture">Culture only</option><option value="soil">Soil only</option><option value="soilpop">Soil + population</option><option value="hunger">Hunger and reserve only</option><option value="disasters">Disasters only</option></select></div>
+<p id="isolateNote" class="note" hidden></p></section>
 <section><h2>Rules</h2>
 <p class="note">Always on: these rules are the game.</p>
 <div class="rule core"><span>Food &amp; soil recovery</span><button type="button" class="info" aria-label="About Food &amp; soil recovery" data-tip="Every site holds up to 10 food, shared by all cultures; a cell eats 1 per turn. Land eaten completely empty rests 10 turns plus one turn for every earlier time it was eaten empty, then regrows 1 food per turn. With food on, crowding does not kill: a cell with 4 or more neighbours lives but cannot reproduce.">i</button></div>

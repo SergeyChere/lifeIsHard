@@ -1,6 +1,6 @@
 'use strict';
 
-const RULE_FLAGS = ['race', 'resources', 'migration', 'forgiveness', 'bellyOn', 'aging', 'selection', 'hueOn', 'wrap', 'gradual', 'memory', 'tragedy', 'mini', 'shock', 'progressive', 'kinds'];
+const RULE_FLAGS = ['race', 'resources', 'migration', 'forgiveness', 'bellyOn', 'aging', 'selection', 'hueOn', 'wrap', 'gradual', 'memory', 'tragedy', 'mini', 'shock', 'progressive', 'kinds', 'dividing', 'eating', 'conversion', 'soilMemory', 'thrift'];
 const BLOCK_SIZE = 256;
 const ZERO = 0, CONSTANT = 1, RAW = 2, TWO_VALUES = 3, EXCEPTIONS = 4, BITS = 5;
 
