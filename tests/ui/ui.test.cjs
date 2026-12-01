@@ -39,8 +39,7 @@ for (const [name, file] of [
   ['division and gradual culture: checkboxes, play, links', 'division.cjs'],
   ['cells can be painted anywhere, even on exhausted land', 'painting.cjs'],
   ['New color (hidden for now): shades, the colour river, colour groups, links', 'color-evolution.cjs'],
-  ['board size from 10 × 10 to 200 × 200', 'board-size.cjs'],
-  ['Isolate an idea: each mode runs one mechanism on a fitting board', 'isolate.cjs']
+  ['board size from 10 × 10 to 200 × 200', 'board-size.cjs']
 ]) {
   test(name, {skip, timeout: 300000}, async () => { // a stuck scenario fails after 5 minutes instead of hanging the run
     const failed = [];

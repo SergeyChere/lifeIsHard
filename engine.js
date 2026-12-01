@@ -165,8 +165,7 @@ class Colony {
     this.bellyOn = this.aging = this.selection = this.hueOn = this.gradual = false;
     this.soilMemory = this.thrift = this.conversion = true;
     // experiment switches: soil memory r grows; cells spare the last food; neighbours convert by majority
-    this.memory = this.tragedy = this.mini = this.shock = this.progressive = false;
-    this.dividing = this.eating = true; // Isolate: switch off division, or eating (cells then never touch food and never starve)
+    this.memory = this.tragedy = this.mini = this.attrition = this.shock = this.progressive = false;
     this._kinds = false; this.placement = 'groups';
     // run-only levers: soil memory r never exceeds memoryCap; regrowth every 1 + floor(r / memorySlow) turns
     this.memoryCap = Infinity; this.memorySlow = 1;
@@ -198,7 +197,7 @@ class Colony {
     this.clear();
     this.setLand(seed);
   }
-  resetStats() { this.stats = { contested:0, own:0, enemy:0, moved:0, aged:0, budded:0, tragedy:0, mini:0, shock:0 }; }
+  resetStats() { this.stats = { contested:0, own:0, enemy:0, moved:0, aged:0, budded:0, tragedy:0, mini:0, attrition:0, shock:0 }; }
   roll(n) {
     this.seed = (Math.imul(this.seed,1664525)+1013904223)>>>0;
     return Math.floor(this.seed/4294967296*n);
@@ -346,7 +345,7 @@ class Colony {
   }
   // Can a cell of culture c with this reserve settle site i? Dead soil only with a reserve of at least one turn.
   eligible(i,c,board,belly,from) {
-    if (this.resources && this.eating && !this.food[i] && !(this.bellyOn && belly >= TURN)) return false;
+    if (this.resources && !this.food[i] && !(this.bellyOn && belly >= TURN)) return false;
     const o = board[i];
     if (!o) return true;
     if (!this.race) return false;
@@ -464,6 +463,8 @@ class Colony {
       const share=1+this.roll(10); // per mille
       for(let i=0;i<AREA;i++) if(this.board[i] && this.roll(1000)<share){ this.paint(i,0); this.stats.mini++; }
     }
+    // Random deaths (experiment): every turn each cell dies with a chance of 1 in 1000.
+    if(this.attrition) for(let i=0;i<AREA;i++) if(this.board[i] && this.roll(1000)<1){ this.paint(i,0); this.stats.attrition++; }
     const old=counts(this.board);
     const next=new Uint8Array(AREA), clocks=new Uint8Array(AREA), belly=new Uint16Array(AREA), age=new Uint16Array(AREA);
     const gMat=new Uint8Array(AREA), gBelly=new Uint8Array(AREA), ate=new Uint8Array(AREA), starved=new Uint8Array(AREA), hue=new Uint16Array(AREA);
@@ -523,7 +524,7 @@ class Colony {
       if(c){
         next[i]=c; hue[i]=h; shape[i]=sh; pos[i]=ps; prev[i]=pv; clocks[i]=Math.max(0,this.clocks[i]-1);
         age[i]=Math.min(65535,this.age[i]+1); gMat[i]=this.gMat[i]; gBelly[i]=this.gBelly[i]; belly[i]=this.belly[i]; ate[i]=this.ate[i];
-        if(this.resources && this.eating){
+        if(this.resources){
           if(this.food[i]===1 && this.thrift) spare[i]=1; // the last food: the cell waits and decides in the claims (spares the soil)
           else if(this.food[i]) eat(i,c);
           else if(this.bellyOn && belly[i]>=TURN) belly[i]-=TURN; // a turn lived on the reserve
@@ -544,11 +545,11 @@ class Colony {
         else { spare[i]=0; eat(i,c); }
       }
       if(!targets){
-        if(this.resources && this.eating && !this.food[i]){
+        if(this.resources && !this.food[i]){
           hungry.push(i);
           if(this.migration) targets=this.destination(i,c,next,cnt,this.bellyOn?belly[i]:0);
           if(targets) targets=[targets,false];
-        } else if(this.dividing && !clocks[i] && !(this.resources && this.crowded(i,cnt))) targets=this.division(i,c,next,cnt,this.bellyOn?Math.floor(belly[i]/3):0); // daughters carry a third of the reserve
+        } else if(!clocks[i] && !(this.resources && this.crowded(i,cnt))) targets=this.division(i,c,next,cnt,this.bellyOn?Math.floor(belly[i]/3):0); // daughters carry a third of the reserve
       }
       if(targets){
         const [sites,bud]=targets; targets=sites;

@@ -21,8 +21,7 @@ const DEFAULT_HINT='Scroll to zoom, right-drag to move the view.';
 const tips={'0':'Drag to erase cells.',inspect:'Click a site to follow its food supply.'};
 for(const c of IDS)tips[c]='Drag to paint '+CULT[c].name.toLowerCase()+' cells.';
 const KIND_TINT=[[36,32,26],[14,30,48],[34,38,14],[12,34,16]]; // per kind, scaled by food
-const RUN_ONLY=['dividing','eating','conversion','soilMemory','thrift']; // set by Isolate or sweeps, not stored in links
-const FLAGS=RULE_FLAGS.filter(f=>f!=='memory'&&f!=='tragedy'&&f!=='mini'&&f!=='shock'&&f!=='progressive'&&f!=='kinds'&&!RUN_ONLY.includes(f)); // links keep their old r= layout; Culture memory travels as m=1, Mass tragedy as x=1
+const FLAGS=RULE_FLAGS.filter(f=>f!=='memory'&&f!=='tragedy'&&f!=='mini'&&f!=='shock'&&f!=='progressive'&&f!=='kinds'&&f!=='attrition'); // links keep their old r= layout; Culture memory travels as m=1, Mass tragedy as x=1
 let seekVersion=0, seeking=false;
 let originX=0,originY=0,zoomIndex=0, tool='1', selected=null, drag=null, wheel=0;
 let baseline, baseLayout=null, trace=[], hover=null, chartsDirty=true, tableTime=0;
@@ -108,7 +107,7 @@ function editHistory(event, applied=false) {
 }
 
 // Checkboxes on the page and the engine flags they drive (No food and No race read the flag inverted).
-const CHECKS=[['wrap','wrap'],['selection','selection'],['gradual','gradual'],['memory','memory'],['tragedy','tragedy'],['mini','mini'],['shock','shock'],['progressive','progressive'],['kinds','kinds'],['hueOn','hueOn'],['noFood','resources',true],['noRace','race',true]];
+const CHECKS=[['wrap','wrap'],['selection','selection'],['gradual','gradual'],['memory','memory'],['tragedy','tragedy'],['mini','mini'],['attrition','attrition'],['shock','shock'],['progressive','progressive'],['kinds','kinds'],['hueOn','hueOn'],['noFood','resources',true],['noRace','race',true]];
 function showRules() {
   for (const [id,key,inv] of CHECKS) $(id).checked=inv?!sim[key]:sim[key];
   $('land').checked=sim.landSeed!==null;
@@ -446,45 +445,7 @@ $('clear').onclick=()=>fresh(false);
 for(let n=MIN_SIDE;n<=MAX_SIDE;n+=10)$('boardSize').add(new Option(n+' × '+n,String(n)));
 $('boardSize').value=String(SIDE);
 $('boardSize').onchange=e=>setBoardSize(Number(e.target.value));
-$('placement').onchange=e=>{sim.placement=e.target.value;fresh(true)};
-
-// Isolate an idea: run one mechanism on its own on a fitting board, everything else off.
-let poolBeforeIso=null;
-const ISOLATE={
-  population:{note:'On: division and crowding (4+ neighbours kill, no food). Off: food, soil, culture change, old age. One culture. Watch: how a colony fills the board and what shapes crowding cuts out.',
-    flags:{resources:false,conversion:false,aging:false},cultures:[1],placement:'groups'},
-  culture:{note:'On: culture change by majority. Off: division, eating, death, moving. The board starts almost full and mixed. Watch: how five cultures merge into patches and whether any survive at the borders.',
-    flags:{dividing:false,eating:false,aging:false,migration:false},cultures:[1,2,3,4,5],fill:0.9},
-  soil:{note:'On: eating, soil memory, hunger, moving. Off: division, culture change, old age. One culture of wanderers. Watch the soil: which trails they leave and whether the land recovers.',
-    flags:{dividing:false,conversion:false,aging:false},cultures:[2],fill:0.03,soil:true},
-  soilpop:{note:'On: division, eating, soil memory, moving. Off: culture change, race. One culture. Watch: growth against the land: boom, exhaustion, what is left.',
-    flags:{conversion:false,race:false},cultures:[3],placement:'groups',soil:true},
-  hunger:{note:'On: eating, reserve (endurance), hunger, moving; the land does not remember. Off: division, culture change, old age, soil memory. Watch: how long cells last and where they go when food runs out.',
-    flags:{dividing:false,conversion:false,aging:false,soilMemory:false},cultures:[4],fill:0.05,soil:true},
-  disasters:{note:'On: the full game plus mass and mini tragedies and soil shocks; the first ones come early. Watch: who loses most and how the world recovers.',
-    flags:{tragedy:true,mini:true,shock:true},cultures:[1,2,3,4,5],placement:'groups',soil:true,early:true},
-};
-const ISO_DEFAULT={resources:true,race:true,migration:true,forgiveness:true,bellyOn:true,aging:true,dividing:true,eating:true,conversion:true,soilMemory:true,thrift:true,
-  selection:false,gradual:false,memory:false,tragedy:false,mini:false,shock:false,progressive:false,kinds:false};
-function setIsolation(mode){
-  const m=ISOLATE[mode];
-  Object.assign(sim,ISO_DEFAULT,m?m.flags:{});sim.isolate=mode||'';
-  $('isolateNote').hidden=!m;$('isolateNote').textContent=m?m.note:'';
-  if(m&&m.soil)$('soil').checked=true;
-  if(m&&!poolBeforeIso)poolBeforeIso=pool.slice();
-  if(m)pool=m.cultures.slice();
-  else if(poolBeforeIso){pool=poolBeforeIso;poolBeforeIso=null;}
-  sim.placement=m&&m.placement?m.placement:(m?'mixed':sim.placement);$('placement').value=sim.placement;
-  fresh(true);
-  if(m&&m.fill){ // a fitting board: this share of all sites filled with the chosen cultures
-    sim.clear();for(let i=0;i<AREA;i++)if(Math.random()<m.fill)sim.paint(i,m.cultures[Math.floor(Math.random()*m.cultures.length)]);
-    baseLayout=null;snapshot();
-  }
-  if(m&&m.early){sim.nextTragedy=60;sim.nextMini=15;sim.nextShock=30;snapshot();}
-  showRules();draw();
-}
-$('isolate').onchange=e=>setIsolation(e.target.value);
-$('random').onclick=()=>fresh(true);
+$('placement').onchange=e=>{sim.placement=e.target.value;fresh(true)};$('random').onclick=()=>fresh(true);
 function changeSpeed(up){speed=bound(up?speed*10:speed/10,1,100);due=performance.now()+160/speed;draw()}
 $('slower').onclick=()=>changeSpeed(false);$('faster').onclick=()=>changeSpeed(true);
 
@@ -670,6 +631,7 @@ function linkHash(start){
   if(sim.memory)p.set('m','1');
   if(sim.tragedy)p.set('x','1');
   if(sim.mini)p.set('y','1');
+  if(sim.attrition)p.set('n','1');
   if(sim.shock)p.set('z','1');
   if(sim.progressive)p.set('w','1');
   if(sim.kinds)p.set('k','1');
@@ -697,7 +659,7 @@ function applyHash(hash){
   const cells=p.has('b')?decodeBoard(p.get('b')):null;
   const used=p.has('p')?[...p.get('p')].map(Number):[1,2];
   if(!used.length||used.some(c=>!IDS.includes(c)))throw new Error('pool');
-  FLAGS.forEach((f,k)=>{sim[f]=flags[k]==='1'});sim.memory=p.get('m')==='1';sim.tragedy=p.get('x')==='1';sim.mini=p.get('y')==='1';sim.shock=p.get('z')==='1';sim.progressive=p.get('w')==='1';sim.kinds=p.get('k')==='1';sim.placement=p.get('pa')||'mixed';$('placement').value=sim.placement;coreOn(sim);showRules();
+  FLAGS.forEach((f,k)=>{sim[f]=flags[k]==='1'});sim.memory=p.get('m')==='1';sim.tragedy=p.get('x')==='1';sim.mini=p.get('y')==='1';sim.attrition=p.get('n')==='1';sim.shock=p.get('z')==='1';sim.progressive=p.get('w')==='1';sim.kinds=p.get('k')==='1';sim.placement=p.get('pa')||'mixed';$('placement').value=sim.placement;coreOn(sim);showRules();
   if($('hueRule').hidden){sim.hueOn=false;$('hueOn').checked=false} // New color is hidden for now: links cannot switch it on
   sim.setLand(flags[FLAGS.length]==='1'?Number(p.get('g'))>>>0:null);$('land').checked=sim.landSeed!==null;
   if(cells){

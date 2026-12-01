@@ -147,6 +147,12 @@ ok(outcome(2, 1, 0) === 2 && outcome(2, 2, 0) === 1, 'blue: tie keeps, majority 
     let hit = 0, bad = 0; for (let i = 0; i < AREA; i++) { const d = before[i] - g.food[i]; if (d) { hit++; if (d < 1 || d > 3) bad++; } }
     ok(g.stats.shock >= 1 && hit === g.stats.shock && !bad, `soil shock: ${hit} sites lose 1-3 food each`);
     const z = fresh(); z.shock = true; z.food.fill(1); z.nextShock = 1; z.step(); ok(z.food.every(v => v <= 2) && z.food.filter(v => v < 2).length === z.stats.shock, 'soil shock never goes below 0 (a site with 2 food loses at most 2)'); }
+  { const a = fresh(); a.attrition = true; a.migration = false; let n = 0;
+    for (let y = 0; y < 200; y += 2) for (let x = 0; x < 200; x += 2) { a.paint(id(x,y), 1 + (x + y) % 5); a.clocks[id(x,y)] = 200; n++; }
+    a.step(); const d = a.stats.attrition;
+    ok(d >= 2 && d <= 25, `random deaths: about 0.1% of ${n} cells die in one turn (${d})`);
+    const o = fresh(); o.randomize(7, [1,2,3]); let t0 = 0; for (let t = 0; t < 100; t++) { o.step(); t0 += o.stats.attrition; }
+    ok(t0 === 0, 'random deaths off: nobody dies of it'); }
   m.nextMini = 1; m.step(); ok(m.stats.mini >= 1 && m.stats.mini / n0 <= 0.015, `a mini tragedy kills 0.1-1% (${m.stats.mini} of ${n0})`);
 }
 
